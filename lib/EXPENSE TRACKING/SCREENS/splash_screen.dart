@@ -1,14 +1,13 @@
-import 'dart:typed_data';
-
+import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/home_page.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_text.dart';
-import 'package:animated_text_kit/animated_text_kit.dart';
 
 class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
   @override
-  _SplashScreenState createState() => _SplashScreenState();
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends State<SplashScreen> {
@@ -18,51 +17,89 @@ class _SplashScreenState extends State<SplashScreen> {
     _navigateToHome();
   }
 
-  _navigateToHome() async {
-    await Future.delayed(Duration(seconds: 3)); // Delay for 3 seconds
+  Future<void> _navigateToHome() async {
+    await Future.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
-          builder: (context) => Home_Page()), // Replace with your Home screen
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const Home_Page(),
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Scaffold(
-      backgroundColor: Colors.black, // Choose your background color
-      body: Center(
+      backgroundColor: colors.background,
+      body: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          gradient: colors.heroGradient,
+        ),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SizedBox(
-              height: height * 0.35,
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: colors.accent.withValues(alpha: 0.35),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.accent.withValues(alpha: 0.16),
+                    blurRadius: 32,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: FadeInImage(
+                  placeholder: const AssetImage('assets/images/black.jpg'),
+                  image: const AssetImage('assets/images/logo.png'),
+                  width: 92,
+                  height: 92,
+                  fit: BoxFit.cover,
+                  fadeInDuration: const Duration(milliseconds: 900),
+                ),
+              ),
             ),
-            FadeInImage(
-              placeholder: AssetImage(
-                  'assets/images/black.jpg'), // Transparent placeholder
-              image: AssetImage('assets/images/logo.png'),
-              width: width * 0.4,
-              height: height * 0.2,
-              fadeInDuration: const Duration(seconds: 2),
-            ),
+            const SizedBox(height: 24),
             AnimatedTextKit(
+              isRepeatingAnimation: false,
               animatedTexts: [
-                ColorizeAnimatedText("Track Mate",
-                    textStyle: TextStyle(
-                        fontSize: width * 0.08,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFC0A265)),
-                    colors: [
-                      Color(0xFFC0A265),
-                      Colors.green,
-                      Colors.red,
-                      Colors.yellow,
-                      Colors.blue,
-                      Colors.pink,
-                    ]),
+                ColorizeAnimatedText(
+                  "Track Mate",
+                  textStyle: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                  colors: [
+                    colors.textPrimary,
+                    colors.accent,
+                    colors.accentCyan,
+                    colors.textPrimary,
+                  ],
+                ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Modern Personal Finance & Expense Tracking",
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),

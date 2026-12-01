@@ -1,9 +1,7 @@
-// ignore_for_file: prefer_const_constructors
-
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_text.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_icons.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/MODELS/budget_model.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 
 class CustomGraphBudget extends StatelessWidget {
   final String title;
@@ -11,152 +9,206 @@ class CustomGraphBudget extends StatelessWidget {
   final double expense;
   final VoidCallback deleteOntap;
   final VoidCallback editOntap;
-  CustomGraphBudget(
-      {super.key,
-      required this.title,
-      required this.budget,
-      required this.expense,
-      required this.deleteOntap,
-      required this.editOntap});
 
-  double budget_1 = 0.0;
-  double expense_1 = 0.0;
+  const CustomGraphBudget({
+    super.key,
+    required this.title,
+    required this.budget,
+    required this.expense,
+    required this.deleteOntap,
+    required this.editOntap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
-    budget_1 = (budget / budget) * 100;
-    double? expense_1 =
-        double.tryParse(((expense / budget) * 100).toStringAsFixed(2));
+    final colors = context.appColors;
+    final double safeBudget = (budget.isNaN || !budget.isFinite || budget < 0)
+        ? 0.0
+        : budget;
+    final double safeExpense =
+        (expense.isNaN || !expense.isFinite || expense < 0) ? 0.0 : expense;
 
-    return Container(
-      width: width * 0.9,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            CustomeText(
-              text: title,
-              fontSize: 20,
-              color: SecondaryColor,
-              fontWeight: FontWeight.bold,
-            ),
-            const SizedBox(
-              height: 5,
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                Container(
-                  height: 10,
-                  width: budget_1 * 1.5,
-                  color: Colors.blue,
-                ),
-                SizedBox(
-                  width: width * 0.02,
-                ),
-                CustomeText(
-                    text: "$budget_1 %", fontSize: 15, color: SecondaryColor),
-                SizedBox(
-                  width: width * 0.04,
-                ),
-                CustomeText(
-                  text: "₹$budget",
-                  fontSize: 15,
-                  color: Colors.blue,
-                  fontWeight: FontWeight.bold,
-                ),
-              ],
-            ),
-            SizedBox(
-              height: height * 0.01,
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                expense_1! > 105
-                    ? Row(
-                        children: [
-                          Container(
-                            height: 10,
-                            width: 150,
-                            color: Colors.red,
-                          ),
-                          Container(
-                            height: 10,
-                            width: 20,
-                            color: Colors.yellow,
-                          ),
-                        ],
-                      )
-                    : Container(
-                        height: 10,
-                        width: expense_1! * 1.5,
-                        color: Colors.red,
+    final double ratio = safeBudget > 0 ? (safeExpense / safeBudget) : 0.0;
+    final double percentage =
+        (ratio * 100).isNaN || !(ratio * 100).isFinite ? 0.0 : ratio * 100;
+
+    final BudgetStatus status;
+    if (safeExpense <= 0) {
+      status = BudgetStatus.noSpending;
+    } else if (safeBudget <= 0 || safeExpense > safeBudget) {
+      status = BudgetStatus.overBudget;
+    } else if (percentage >= 80.0) {
+      status = BudgetStatus.nearLimit;
+    } else {
+      status = BudgetStatus.withinBudget;
+    }
+
+    final String statusLabel;
+    final Color statusColor;
+    switch (status) {
+      case BudgetStatus.noSpending:
+        statusLabel = "No Spending";
+        statusColor = colors.textSecondary;
+        break;
+      case BudgetStatus.withinBudget:
+        statusLabel = "Within Budget";
+        statusColor = colors.accent;
+        break;
+      case BudgetStatus.nearLimit:
+        statusLabel = "Near Limit";
+        statusColor = colors.warning;
+        break;
+      case BudgetStatus.overBudget:
+        statusLabel = "Over Budget";
+        statusColor = colors.danger;
+        break;
+    }
+
+    final bool isExceeded = status == BudgetStatus.overBudget;
+    final double progressValue = ratio.clamp(0.0, 1.0);
+    final double diff = (safeBudget - safeExpense).abs();
+
+    return FintechCard(
+      padding: const EdgeInsets.all(16),
+      borderRadius: 20,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CategoryAvatar(name: title, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
-                SizedBox(
-                  width: width * 0.02,
-                ),
-                CustomeText(
-                    text: "$expense_1 %", fontSize: 15, color: SecondaryColor),
-                SizedBox(
-                  width: width * 0.04,
-                ),
-                CustomeText(
-                  text: "₹$expense",
-                  fontSize: 15,
-                  color: Colors.red,
-                  fontWeight: FontWeight.bold,
-                ),
-              ],
-            ),
-            SizedBox(
-              height: height * 0.02,
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                expense_1! > 100
-                    ? SizedBox(
-                        width: width * 0.5,
-                        child: CustomeText(
-                          text: "Exceeded by : ₹${expense - budget}",
-                          fontSize: 15,
-                          color: Colors.grey,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      )
-                    : SizedBox(
-                        width: width * 0.5,
-                        child: CustomeText(
-                          text: "Bal : ₹${budget - expense}",
-                          fontSize: 15,
-                          color: Colors.grey,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Budget ₹${safeBudget.toStringAsFixed(2)}",
+                      style: TextStyle(
+                        color: colors.accentCyan,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                SizedBox(
-                  width: width * 0.1,
+                    ),
+                  ],
                 ),
-                CustomeIcon(
-                    onTap: editOntap,
-                    icon: Icons.edit,
-                    iconSize: width * 0.04,
-                    iconColor: SecondaryColor),
-                SizedBox(
-                  width: width * 0.15,
+              ),
+              _BudgetIconBtn(
+                icon: Icons.edit_outlined,
+                color: colors.accentCyan,
+                onTap: editOntap,
+              ),
+              const SizedBox(width: 6),
+              _BudgetIconBtn(
+                icon: Icons.delete_outline_rounded,
+                color: colors.danger,
+                onTap: deleteOntap,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                CustomeIcon(
-                    onTap: deleteOntap,
-                    icon: Icons.delete,
-                    iconSize: width * 0.04,
-                    iconColor: SecondaryColor)
-              ],
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                "${percentage.toStringAsFixed(1)}% used",
+                style: TextStyle(
+                  color: statusColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progressValue,
+              minHeight: 9,
+              backgroundColor: colors.surfaceElevated,
+              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
             ),
-          ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text(
+                "Spent: ₹${safeExpense.toStringAsFixed(2)}",
+                style: TextStyle(
+                  color: isExceeded ? colors.danger : colors.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                isExceeded
+                    ? "Overspent by ₹${diff.toStringAsFixed(2)}"
+                    : "Remaining ₹${diff.toStringAsFixed(2)}",
+                style: TextStyle(
+                  color: isExceeded ? colors.danger : colors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetIconBtn extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _BudgetIconBtn({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(7),
+          child: Icon(icon, color: color, size: 17),
         ),
       ),
     );

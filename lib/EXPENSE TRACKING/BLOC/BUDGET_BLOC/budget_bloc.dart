@@ -28,8 +28,8 @@ class BudgetBloc extends Bloc<BudgetEvent, BudgetState> {
       final response = await repository.addBudget(
           event.Budget,  event.category_id);
       final List<BudgetModel> Budget = await repository.fetchBudget();
-       final monthExpense = await repository.fetchMonthlyExpense();
-      emit(BudgetState.loaded('Budget Added Successfully', Budget,monthExpense,));
+      final monthExpense = await repository.fetchMonthlyExpense();
+      emit(BudgetState.loaded('Budget Added Successfully', Budget, monthExpense));
     } catch (e) {
       emit(const BudgetState.error('Error while inserting Budget'));
       print('Error while inserting Budget $e');
@@ -69,8 +69,8 @@ class BudgetBloc extends Bloc<BudgetEvent, BudgetState> {
     try {
       final response = await repository.deleteBudget(event.Budget_Id);
       final List<BudgetModel> Budget = await repository.fetchBudget();
-       final monthExpense = await repository.fetchMonthlyExpense();
-      emit(BudgetState.loaded('Budget Added Successfully', Budget,monthExpense,));
+      final monthExpense = await repository.fetchMonthlyExpense();
+      emit(BudgetState.loaded('Budget Deleted Successfully', Budget, monthExpense));
     } catch (e) {
       emit(const BudgetState.error('Error while deleting Budget'));
       print('Error while deleting Budget $e');

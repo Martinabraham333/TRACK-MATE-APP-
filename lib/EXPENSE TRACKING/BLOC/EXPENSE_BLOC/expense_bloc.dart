@@ -23,7 +23,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     emit(const ExpenseState.loading());
     try {
       final response = await repository.addExpense(
-          event.expense, event.date, event.category_id);
+          event.expense, event.date, event.category_id, event.note);
     } catch (e) {
       emit(const ExpenseState.error('Error while inserting expense'));
       print('Error while inserting expense');
@@ -38,9 +38,11 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       if (Expensedata.isEmpty) {
         emit(ExpenseState.loaded('', [], '', 0.0, [], 0.0, 0.0, [], false));
       } else {
-        final monthExpense = await repository.monthlyExpense(
-            event.FilterMonth, event.FilterYear);
-        final dayExpense = await repository.dayExpense(event.day);
+        final double monthExpense = (await repository.monthlyExpense(
+                event.FilterMonth, event.FilterYear) as num)
+            .toDouble();
+        final double dayExpense =
+            (await repository.dayExpense(event.day) as num).toDouble();
         List categoryExpense = await calculatingTotalExpensInMonth(
             Expensedata, monthExpense, event.FilterMonth, event.FilterYear);
 
@@ -48,10 +50,15 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
         double averageExpense = await calculatingAverageExpense(
           Expensedata,
           monthExpense,
-          DateFormat.MMM().format(DateTime.now()),
+          event.FilterMonth,
+          event.FilterYear,
         );
-        double predictedExpense =
-            await calculatingPredictedExpense(averageExpense, Expensedata);
+        double predictedExpense = await calculatingPredictedExpense(
+          Expensedata,
+          monthExpense,
+          event.FilterMonth,
+          event.FilterYear,
+        );
 
         List eachDayTotalExpenseList =
             await calculatingEachDayExpense(Expensedata);
@@ -97,7 +104,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     emit(const ExpenseState.loading());
     try {
       final response = await repository.updateExpense(
-          event.expense_Id, event.expense, event.date, event.category_id);
+          event.expense_Id, event.expense, event.date, event.category_id, event.note);
     } catch (e) {
       emit(const ExpenseState.error('Error while updating expense'));
       print('Error while inserting expense');
@@ -118,20 +125,27 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     print("BLOC FILTER EXPENSE CALLED");
     final Expensedata = await repository.fetchExpense();
 
-    final monthExpense =
-        await repository.monthlyExpense(event.Month, event.Year);
-    final dayExpense = await repository
-        .dayExpense(DateFormat('MMM dd yyyy').format(DateTime.now()));
+    final double monthExpense =
+        (await repository.monthlyExpense(event.Month, event.Year) as num)
+            .toDouble();
+    final double dayExpense = (await repository
+            .dayExpense(DateFormat('MMM dd yyyy').format(DateTime.now())) as num)
+        .toDouble();
     List categoryExpense = await calculatingTotalExpensInMonth(
         Expensedata, monthExpense, event.Month, event.Year);
 
     double averageExpense = await calculatingAverageExpense(
       Expensedata,
       monthExpense,
-      DateFormat.MMM().format(DateTime.now()),
+      event.Month,
+      event.Year,
     );
-    double predictedExpense =
-        await calculatingPredictedExpense(averageExpense, Expensedata);
+    double predictedExpense = await calculatingPredictedExpense(
+      Expensedata,
+      monthExpense,
+      event.Month,
+      event.Year,
+    );
 
     List eachDayTotalExpenseList = await calculatingEachDayExpense(
       Expensedata,
@@ -158,106 +172,95 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   }
 }
 
+List _filterExpensesByMonthYear(List expenseData, dynamic month, dynamic year) {
+  final monthStr = month.toString();
+  final yearStr = year.toString();
+  return expenseData.where((item) {
+    final dateStr = item.val3.toString();
+    if (dateStr.length < 11) return false;
+    return dateStr.substring(0, 3) == monthStr &&
+        dateStr.substring(7, 11) == yearStr;
+  }).toList();
+}
+
 calculatingTotalExpensInMonth(Expensedata, monthExpense, Month, Year) {
-  // DateTime now = DateTime.now();
-  // String month = DateFormat('MMM').format(now);
-  print(
-      "EXPENSE OF EACH CATEGORY Month $Month  Year  $Year  monthExpense $monthExpense");
-  List categoryExpense = [];
-  List categories = [];
-  List TempcategoriesUniq = [];
-  List categoriesUniq = [];
+  final double totalMonthExpense = (monthExpense as num).toDouble();
+  final List filteredList = _filterExpensesByMonthYear(Expensedata, Month, Year);
 
-  // STEPS FOR CREATING LIST THAT CONTAINS LIST OF EACH CATEGORY AND THEIR TOTAL EXPENSE IN MONTH
-  // CREATING CATEGORY ID AND CATEGORY NAME LIST
-  for (var element in Expensedata) {
-    if (element.val3.toString().substring(0, 3) == Month.toString() &&
-        element.val3.toString().substring(7, 11) == Year.toString()) {
-      categories.add(
-          "${element.val4}*${element.val5}"); // USING * FOR SPLITING TEXT THAT CONTAINS STARS
-    }
-  }
-  // CONVERTING CATEGORY ID LIST TO UNIQ LIST PREVENTING DUPLICATE VALUE
-  TempcategoriesUniq = categories.toSet().toList();
-  // THIS IS FOR CREATING LIST OF LIST THAT CONTAINS CATEGORY ID AND CATEGORY NAME
-
-  for (var element in TempcategoriesUniq) {
-    List SplitedList = element.split('*');
-    categoriesUniq.add(SplitedList);
-  }
-  // FOR LOOP THROUGH UNIQ CATEGORY ID TO CALCULATE TOTAL EXPENSE OF EACH CATEGORY
-  List FilteredList = [];
-
-  for (var item in Expensedata) {
-    if (item.val3.toString().substring(0, 3) == Month.toString() &&
-        item.val3.toString().substring(7, 11) == Year.toString()) {
-      FilteredList.add(item);
-    }
+  final Map<String, String> categoriesById = {};
+  for (var element in filteredList) {
+    categoriesById[element.val4.toString()] = element.val5.toString();
   }
 
-  for (var category in categoriesUniq) {
+  final List categoryExpense = [];
+  for (final entry in categoriesById.entries) {
     double totalCategExpense = 0.0;
-    for (var expense in FilteredList) {
-      if (category[0] == expense.val4) {
-        // IF CATEGORY ID EQUALS CALCULATE TOTAL EXPENSE
-        totalCategExpense = totalCategExpense + double.parse(expense.val2);
+    for (var expense in filteredList) {
+      if (entry.key == expense.val4.toString()) {
+        totalCategExpense += double.tryParse(expense.val2.toString()) ?? 0.0;
       }
     }
-    // PERCENTAGE OF TOTAL EXPENSE OF CATEGORY CALCULATED
-    var percentage = (totalCategExpense / monthExpense) * 100;
-    // CREATED CATEGIRY EXPENSE LIST
+    final double percentage = totalMonthExpense > 0
+        ? (totalCategExpense / totalMonthExpense) * 100
+        : 0.0;
     categoryExpense.add({
-      'CATEG_ID': category[0],
-      'CATEG_NAME': category[1],
+      'CATEG_ID': entry.key,
+      'CATEG_NAME': entry.value,
       'AMOUNT': totalCategExpense,
-      'PERCENTAGE': percentage
+      'PERCENTAGE': percentage,
     });
   }
-  print("EXPENSE OF EACH CATEGORY $categoryExpense");
+  categoryExpense.sort((a, b) =>
+      (b['AMOUNT'] as num).toDouble().compareTo((a['AMOUNT'] as num).toDouble()));
   return categoryExpense;
 }
 
-calculatingAverageExpense(Expensedata, monthExpense, Month) {
-  // STEPS FOR CALCULATING AVERAGE EXPENSE IN ONE DAY
-  var Year = DateFormat('yyyy').format(DateTime.now());
-  List FilteredList = [];
-  for (var item in Expensedata) {
-    if (item.val3.toString().substring(0, 3) == Month &&
-        item.val3.toString().substring(7, 11) == Year) {
-      FilteredList.add(item);
-    }
-  }
- 
-  double averageExpense = 0.0;
-  int numberOfDays = 0;
-  
-  for (var i = 0; i < FilteredList.length; i++) {
-    if (i == 0) {
-      
-      numberOfDays = numberOfDays + 1;
-    } else if (FilteredList[i].val3 != FilteredList[i - 1].val3) {
-    
-      numberOfDays = numberOfDays + 1;
-    }
-  }
+calculatingAverageExpense(Expensedata, monthExpense, Month, Year) {
+  final List filteredList = _filterExpensesByMonthYear(Expensedata, Month, Year);
+  if (filteredList.isEmpty) return 0.0;
 
-  averageExpense = monthExpense / numberOfDays;
-  return averageExpense;
+  final int numberOfDays =
+      filteredList.map((item) => item.val3.toString()).toSet().length;
+  if (numberOfDays == 0) return 0.0;
+
+  final double totalMonthExpense = (monthExpense as num).toDouble();
+  return totalMonthExpense / numberOfDays;
 }
 
-calculatingPredictedExpense(averageExpense, Expensedata) {
-  DateTime today = DateTime.now();
+calculatingPredictedExpense(Expensedata, monthExpense, Month, Year) {
+  final double totalMonthExpense = (monthExpense as num).toDouble();
+  if (totalMonthExpense <= 0) return 0.0;
 
-  String dateString = Expensedata[Expensedata.length - 1].val3;
-  DateTime startDate = DateFormat("MMM dd yyyy").parse(dateString);
-  print(
-      "startDate $startDate      ${Expensedata[Expensedata.length - 1].val3}");
-  DateTime endOfMonth = DateTime(today.year, today.month + 1, 0);
-  print("endOfMonth $endOfMonth");
-  // Calculate the difference in days
-  int daysDifference = endOfMonth.difference(startDate).inDays;
-  print("daysDifference  ${(daysDifference +1)}");
-  return averageExpense * (daysDifference +1);
+  final DateTime today = DateTime.now();
+  DateTime selectedMonthDate;
+  try {
+    selectedMonthDate = DateFormat('MMM yyyy').parse('${Month.toString()} ${Year.toString()}');
+  } catch (_) {
+    return totalMonthExpense;
+  }
+
+  final int daysInMonth =
+      DateTime(selectedMonthDate.year, selectedMonthDate.month + 1, 0).day;
+
+  if (selectedMonthDate.year != today.year ||
+      selectedMonthDate.month != today.month) {
+    return totalMonthExpense;
+  }
+
+  final List filteredList = _filterExpensesByMonthYear(Expensedata, Month, Year);
+  int maxRecordedDay = today.day;
+  final DateFormat formatter = DateFormat('MMM dd yyyy');
+  for (var item in filteredList) {
+    try {
+      final DateTime parsed = formatter.parse(item.val3.toString());
+      if (parsed.day > maxRecordedDay) {
+        maxRecordedDay = parsed.day;
+      }
+    } catch (_) {}
+  }
+
+  final int elapsedDays = maxRecordedDay < 1 ? 1 : maxRecordedDay;
+  return (totalMonthExpense / elapsedDays) * daysInMonth;
 }
 
 calculatingEachDayExpense(
@@ -275,7 +278,8 @@ calculatingEachDayExpense(
     double totalDayExpense = 0.0;
     for (var item in Expensedata) {
       if (date == item.val3) {
-        totalDayExpense = totalDayExpense + double.parse(item.val2.toString());
+        totalDayExpense =
+            totalDayExpense + (double.tryParse(item.val2.toString()) ?? 0.0);
       }
     }
     eachDayTotalExpenseList.add({"DATE": date, "EXPENSE": totalDayExpense});
@@ -295,13 +299,21 @@ modifyingExpenseList(Expensedata, eachDayTotalExpenseList) {
           "DATE": element.val3,
           "CATEG_ID": element.val4,
           "CATEG_NAME": element.val5,
+          "NOTE": element.note,
           "DAY_EXPENSE": item['EXPENSE'],
         });
       }
     }
   }
+  final DateFormat formatter = DateFormat('MMM dd yyyy');
   ExpensedataModified.sort((a, b) {
-    return b['DATE'].compareTo(a['DATE']);
+    try {
+      final dateA = formatter.parse(a['DATE'].toString());
+      final dateB = formatter.parse(b['DATE'].toString());
+      return dateB.compareTo(dateA);
+    } catch (_) {
+      return b['DATE'].toString().compareTo(a['DATE'].toString());
+    }
   });
 
   return ExpensedataModified;

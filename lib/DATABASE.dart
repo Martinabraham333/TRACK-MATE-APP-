@@ -6,14 +6,14 @@ initDatabase() async {
   try {
     db = await openDatabase(
       'trackmate.db',
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
     
         await db.execute(
             'CREATE TABLE CATEGORY (CATEG_ID INTEGER PRIMARY KEY, CATEG_NAME TEXT)');
 
         await db.execute(
-            'CREATE TABLE EXPENSE (EXPENSE_ID INTEGER PRIMARY KEY, AMOUNT REAL, DATE TEXT, CATEG_ID INTEGER, FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
+            'CREATE TABLE EXPENSE (EXPENSE_ID INTEGER PRIMARY KEY, AMOUNT REAL, DATE TEXT, CATEG_ID INTEGER, NOTE TEXT, FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
       
         await db.execute(
             'CREATE TABLE BUDGET ('
@@ -24,6 +24,11 @@ initDatabase() async {
             'FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
 
 
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE EXPENSE ADD COLUMN NOTE TEXT');
+        }
       },
       onOpen: (db) async {
     

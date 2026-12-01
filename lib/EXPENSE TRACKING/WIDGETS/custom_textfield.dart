@@ -10,6 +10,10 @@ class CustomTextField extends StatelessWidget {
   final bool? readonly;
   final VoidCallback? ontap;
   final VoidCallback? textFieldOnTap;
+  final int maxLines;
+  final int? minLines;
+  final TextInputType? keyboardType;
+
   const CustomTextField({
     super.key,
     required this.controller,
@@ -19,45 +23,62 @@ class CustomTextField extends StatelessWidget {
     this.readonly,
     this.ontap,
     this.textFieldOnTap,
+    this.maxLines = 1,
+    this.minLines,
+    this.keyboardType,
   });
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final bool isMultiLine = maxLines > 1;
+    final colors = context.appColors;
     return Container(
       width: widthSize,
-      height: height * 0.07,
+      constraints: BoxConstraints(minHeight: isMultiLine ? 92 : 52),
       decoration: BoxDecoration(
-          border: Border.all(color: SecondaryColor),
-          borderRadius: BorderRadius.circular(width * 0.03)),
+        color: colors.surfaceElevated,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Center(
         child: Padding(
-          padding: EdgeInsets.only(
-            left: width * 0.03,
+          padding: EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: isMultiLine ? 10 : 2,
           ),
           child: TextField(
-            onTap: textFieldOnTap,
+            onTap: textFieldOnTap ?? ontap,
             readOnly: readonly ?? false,
-            cursorColor: SecondaryColor,
+            cursorColor: colors.accent,
             controller: controller,
+            maxLines: maxLines,
+            minLines: minLines,
+            keyboardType: keyboardType,
             style: TextStyle(
-                color: SecondaryColor,
-                fontSize: width * 0.03,
-                fontWeight: FontWeight.bold),
+              color: colors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
             decoration: InputDecoration(
-                hintStyle: TextStyle(
-                  color: Colors.grey,
-                ),
-                hintText: hintText,
-                border: InputBorder.none,
-                suffixIcon: GestureDetector(
-                  onTap: ontap,
-                  child: Icon(
-                    icon,
-                    color: BlueColor,
-                  ),
-                )),
+              isDense: true,
+              hintStyle: TextStyle(
+                color: colors.textMuted,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              hintText: hintText,
+              border: InputBorder.none,
+              suffixIcon: icon == null
+                  ? null
+                  : GestureDetector(
+                      onTap: ontap,
+                      child: Icon(
+                        icon,
+                        color: colors.accent,
+                        size: 20,
+                      ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -68,10 +89,10 @@ class CustomTextField extends StatelessWidget {
 class CustomDateTextField extends StatelessWidget {
   final TextEditingController controller;
   final String? hintText;
-
   final double widthSize;
   final bool? readonly;
   final Function(dynamic) ontap;
+
   const CustomDateTextField({
     super.key,
     required this.controller,
@@ -81,70 +102,80 @@ class CustomDateTextField extends StatelessWidget {
     required this.ontap,
   });
 
+  Future<void> _pickDate(BuildContext context) async {
+    final colors = context.appColors;
+    final baseTheme = Theme.of(context);
+    DateTime? selectDate = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: baseTheme.copyWith(
+            colorScheme: baseTheme.colorScheme.copyWith(
+              primary: colors.accent,
+              onPrimary: colors.onAccent,
+              surface: colors.surface,
+              onSurface: colors.textPrimary,
+            ),
+            dialogTheme: DialogThemeData(
+              backgroundColor: colors.surface,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (selectDate != null) {
+      String formattedDate = DateFormat('MMM dd yyyy').format(selectDate);
+      await ontap(formattedDate);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Container(
       width: widthSize,
-      height: height * 0.07,
+      constraints: const BoxConstraints(minHeight: 52),
       decoration: BoxDecoration(
-          border: Border.all(color: SecondaryColor),
-          borderRadius: BorderRadius.circular(width * 0.03)),
+        color: colors.surfaceElevated,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Center(
         child: Padding(
-          padding: EdgeInsets.only(
-            left: width * 0.03,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
           child: TextField(
             readOnly: readonly ?? false,
-            cursorColor: SecondaryColor,
+            onTap: () => _pickDate(context),
+            cursorColor: colors.accent,
             controller: controller,
             style: TextStyle(
-                color: SecondaryColor,
-                fontSize: width * 0.03,
-                fontWeight: FontWeight.bold),
+              color: colors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
             decoration: InputDecoration(
-                hintStyle: TextStyle(
-                  color: Colors.grey,
+              isDense: true,
+              hintStyle: TextStyle(
+                color: colors.textMuted,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              hintText: hintText,
+              border: InputBorder.none,
+              suffixIcon: GestureDetector(
+                onTap: () => _pickDate(context),
+                child: Icon(
+                  Icons.calendar_month_rounded,
+                  color: colors.accent,
+                  size: 20,
                 ),
-                hintText: hintText,
-                border: InputBorder.none,
-                suffixIcon: GestureDetector(
-                  onTap: () async {
-                    DateTime? selectDate = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                      builder: (BuildContext context, Widget? child) {
-                        return Theme(
-                          data: ThemeData.light().copyWith(
-                            dialogBackgroundColor: TertiaryColor,
-                            textTheme: const TextTheme(
-                              headlineMedium: TextStyle(color: Colors.white),
-                            ),
-                            colorScheme: ColorScheme.light(
-                              primary: Colors.blue,
-                              onPrimary: Colors.white,
-                              surface: TertiaryColor,
-                              onSurface: Colors.white,
-                            ),
-                          ),
-                          child: child!,
-                        );
-                      },
-                    );
-
-                    if (selectDate != null) {
-                      String FormatedDate = DateFormat('MMM dd yyyy')
-                          .format(selectDate)
-                          .toString();
-                      await ontap(FormatedDate);
-                    }
-                  },
-                  child: Icon(Icons.calendar_month_outlined, color: BlueColor),
-                )),
+              ),
+            ),
           ),
         ),
       ),
@@ -152,23 +183,19 @@ class CustomDateTextField extends StatelessWidget {
   }
 }
 
-
-
-
 class expenseFilterTextField extends StatelessWidget {
   final TextEditingController controller;
   final String? hintText;
-
   final double widthSize;
   final bool? readonly;
   final VoidCallback? ontap;
   final VoidCallback? textFieldOnTap;
+
   const expenseFilterTextField({
     super.key,
     required this.controller,
     required this.hintText,
     required this.widthSize,
-
     this.readonly,
     this.ontap,
     this.textFieldOnTap,
@@ -176,35 +203,39 @@ class expenseFilterTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Container(
       width: widthSize,
-      height: height * 0.07,
+      height: 44,
       decoration: BoxDecoration(
-          border: Border.all(color: SecondaryColor),
-          borderRadius: BorderRadius.circular(width * 0.03)),
+        color: colors.surface,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Center(
         child: Padding(
-          padding: EdgeInsets.only(
-            left: width * 0.03,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: TextField(
-            onTap: textFieldOnTap,
+            onTap: textFieldOnTap ?? ontap,
             readOnly: readonly ?? false,
-            cursorColor: SecondaryColor,
+            cursorColor: colors.accent,
             controller: controller,
+            textAlign: TextAlign.center,
             style: TextStyle(
-                color: SecondaryColor,
-                fontSize: width * 0.03,
-                fontWeight: FontWeight.bold),
+              color: colors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
             decoration: InputDecoration(
-                hintStyle: TextStyle(
-                  color: Colors.grey,
-                ),
-                hintText: hintText,
-                border: InputBorder.none,
-             ),
+              isDense: true,
+              hintStyle: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+              hintText: hintText,
+              border: InputBorder.none,
+            ),
           ),
         ),
       ),

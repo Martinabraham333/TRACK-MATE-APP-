@@ -3,10 +3,10 @@ import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/expense_model.dart';
 
 class ExpenseRepository {
-  addExpense(AMOUNT, DATE, CATEG_ID) async {
+  addExpense(AMOUNT, DATE, CATEG_ID, [NOTE = '']) async {
     final resp = await db.rawInsert(
-        'INSERT INTO EXPENSE (AMOUNT,DATE,CATEG_ID) VALUES (?,?,?)',
-        [AMOUNT, DATE, CATEG_ID]);
+        'INSERT INTO EXPENSE (AMOUNT,DATE,CATEG_ID,NOTE) VALUES (?,?,?,?)',
+        [AMOUNT, DATE, CATEG_ID, NOTE]);
     print("Response After Inserting Expense : $resp");
   }
 
@@ -50,10 +50,10 @@ final resp = await db.rawQuery(
     print("Response After Deleting Expense: $resp");
   }
 
-  updateExpense(EXPENSE_ID, AMOUNT, DATE, CATEG_ID) async {
+  updateExpense(EXPENSE_ID, AMOUNT, DATE, CATEG_ID, [NOTE = '']) async {
     final resp = await db.rawUpdate(
-      'UPDATE EXPENSE  SET AMOUNT = ?, DATE = ?, CATEG_ID = ? WHERE EXPENSE_ID = ?',
-      [AMOUNT, DATE, CATEG_ID, EXPENSE_ID],
+      'UPDATE EXPENSE  SET AMOUNT = ?, DATE = ?, CATEG_ID = ?, NOTE = ? WHERE EXPENSE_ID = ?',
+      [AMOUNT, DATE, CATEG_ID, NOTE, EXPENSE_ID],
     );
     print("Response After Updating Expense: $resp");
   }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_text.dart';
 
 class Monthselection extends StatelessWidget {
   final Function onTap;
@@ -20,40 +19,96 @@ class Monthselection extends StatelessWidget {
     ["November", "Nov"],
     ["December", "Dec"],
   ];
+
+  @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Dialog(
-        backgroundColor: TertiaryColor,
-        child: Container(
-          height: height * 0.6,
-          width: width * 0.5,
-          child: Padding(
-            padding: EdgeInsets.all(width * 0.02),
-            child: ListView.builder(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colors.border),
+      ),
+      child: Container(
+        height: height * 0.56,
+        width: width * 0.8,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_month_rounded,
+                  color: colors.accent,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "Select Month",
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 2.5,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
                 itemCount: months.length,
                 itemBuilder: (context, index) {
-                  return InkWell(
-                    onTap: () {
-                      Navigator.pop(context);
-                      return onTap(months[index]);
-                    },
-                    child: Card(
-                      color: PrimaryColor,
-                      child: Padding(
-                        padding: EdgeInsets.all(width * 0.02),
-                        child: CustomeText(
-                          text: months[index][0],
-                          fontSize: width * 0.05,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                  return Material(
+                    color: colors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.pop(context);
+                        onTap(months[index]);
+                      },
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Text(
+                          months[index][0],
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   );
-                }),
-          ),
-        ));
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -61,44 +116,96 @@ class Yearselection extends StatelessWidget {
   final Function onTap;
   Yearselection({super.key, required this.onTap});
 
-  final List Years = List.generate(50, (index) {
-    return 2024 + index;
-  });
+  final List<int> Years = List.generate(50, (index) => 2024 + index);
 
+  @override
   Widget build(BuildContext context) {
-      print(Years);
     final width = MediaQuery.of(context).size.width;
     final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Dialog(
-        backgroundColor: TertiaryColor,
-        child: Container(
-          height: height * 0.6,
-          width: width * 0.5,
-          child: Padding(
-            padding: EdgeInsets.all(width * 0.02),
-            child: ListView.builder(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colors.border),
+      ),
+      child: Container(
+        height: height * 0.56,
+        width: width * 0.8,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.event_rounded,
+                  color: colors.accent,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "Select Year",
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  childAspectRatio: 2.1,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
                 itemCount: Years.length,
                 itemBuilder: (context, index) {
-                  return InkWell(
-                    onTap: () {
-                      Navigator.pop(context);
-                      return onTap(Years[index]);
-                    },
-                    child: Card(
-                      color: PrimaryColor,
-                      child: Padding(
-                        padding: EdgeInsets.all(width * 0.02),
-                        child: CustomeText(
-                          text: Years[index].toString(),
-                          fontSize: width * 0.05,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                  return Material(
+                    color: colors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.pop(context);
+                        onTap(Years[index]);
+                      },
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Text(
+                          Years[index].toString(),
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
                   );
-                }),
-          ),
-        ));
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

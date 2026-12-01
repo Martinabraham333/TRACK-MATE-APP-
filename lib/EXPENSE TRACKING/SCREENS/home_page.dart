@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
-import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_text.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_appbar.dart';
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/drawer_widget.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/month_year_selection.dart';
 
 class Home_Page extends StatefulWidget {
@@ -20,517 +19,714 @@ class Home_Page extends StatefulWidget {
 }
 
 class _Home_PageState extends State<Home_Page> {
-  TextEditingController _monthController = TextEditingController();
-  TextEditingController _yearController = TextEditingController();
-  var monthVar;
-  var yearVar;
-  var currentMonth;
-  var currentYear;
+  final TextEditingController _monthController = TextEditingController();
+  final TextEditingController _yearController = TextEditingController();
+  late String monthVar;
+  late String yearVar;
+  late String currentMonth;
+  late String currentYear;
 
+  @override
   void initState() {
-    print("INIT STATE ///");
-    BlocProvider.of<ExpenseBloc>(context).add(ExpenseEvent.fetchExpense(
-        DateFormat('MMM').format(DateTime.now()),
-        DateFormat('yyyy').format(DateTime.now()),
-        DateFormat('MMM dd yyyy').format(DateTime.now()),
-        false));
-    print("AFTER CALLING BLOC ///");
-    _monthController.text = DateFormat('MMMM').format(DateTime.now());
-    _yearController.text = DateFormat('yyyy').format(DateTime.now());
-    monthVar = DateFormat('MMM').format(DateTime.now());
-    yearVar = DateFormat('yyyy').format(DateTime.now());
-
-    currentMonth = DateFormat('MMM').format(DateTime.now());
-    currentYear = DateFormat('yyyy').format(DateTime.now());
     super.initState();
+    final now = DateTime.now();
+    monthVar = DateFormat('MMM').format(now);
+    yearVar = DateFormat('yyyy').format(now);
+    currentMonth = monthVar;
+    currentYear = yearVar;
+    _monthController.text = DateFormat('MMMM').format(now);
+    _yearController.text = yearVar;
+
+    BlocProvider.of<ExpenseBloc>(context).add(
+      ExpenseEvent.fetchExpense(
+        monthVar,
+        yearVar,
+        DateFormat('MMM dd yyyy').format(now),
+        false,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _monthController.dispose();
+    _yearController.dispose();
+    super.dispose();
+  }
+
+  String _formatAmount(dynamic value) {
+    if (value is num) {
+      final double d = value.toDouble();
+      if (d.isNaN || !d.isFinite) return '0.00';
+      return d.toStringAsFixed(2);
+    }
+    final double? parsed = double.tryParse(value?.toString() ?? '');
+    if (parsed == null || parsed.isNaN || !parsed.isFinite) return '0.00';
+    return parsed.toStringAsFixed(2);
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final colors = context.appColors;
     return Scaffold(
-        backgroundColor: PrimaryColor,
-        body: Builder(builder: (context) {
-          return BlocBuilder<ExpenseBloc, ExpenseState>(
-            builder: (context, state) {
-              return state.when(
-                loaded: (msg,
-                        ExpenseList,
-                        monthExp,
-                        dayExp,
-                        categoryExpense,
-                        averageExpense,
-                        predictedExpense,
-                        eachDayTotalExpenseList,
-                        pdfloading) =>
-                    _homePageUi(context, monthExp, dayExp, categoryExpense,
-                        averageExpense, predictedExpense),
-                loading: () => Center(
-                    child: CircularProgressIndicator(
-                  color: Colors.white,
-                )),
-                error: (MSG) => Center(
-                    child: CircularProgressIndicator(
-                  color: Colors.white,
-                )),
-                // initial: () => Center(
-                //         child: CircularProgressIndicator(
-                //       color: Colors.white,
-                //     ))
-              );
-            },
+      backgroundColor: colors.background,
+      drawer: const DrawerWidget(),
+      body: Builder(
+        builder: (context) {
+          return SafeArea(
+            child: Column(
+              children: [
+                CustomeAppBar(
+                  title: "Home",
+                  menuOntap: () => Scaffold.of(context).openDrawer(),
+                ),
+                Expanded(
+                  child: BlocBuilder<ExpenseBloc, ExpenseState>(
+                    builder: (context, state) {
+                      return state.when(
+                        loaded: (
+                          msg,
+                          ExpenseList,
+                          monthExp,
+                          dayExp,
+                          categoryExpense,
+                          averageExpense,
+                          predictedExpense,
+                          eachDayTotalExpenseList,
+                          pdfloading,
+                        ) =>
+                            _homePageUi(
+                          context,
+                          ExpenseList,
+                          monthExp,
+                          dayExp,
+                          categoryExpense,
+                          averageExpense,
+                          predictedExpense,
+                        ),
+                        loading: () => Center(
+                          child: CircularProgressIndicator(
+                            color: colors.accent,
+                          ),
+                        ),
+                        error: (msg) => Center(
+                          child: CircularProgressIndicator(
+                            color: colors.accent,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           );
-        }),
-        drawer: DrawerWidget());
+        },
+      ),
+    );
   }
 
-  Widget _homePageUi(context, monthExp, dayExp, categoryExpense, averageExpense,
-      predictedExpense) {
-    print("/////////// HOME PAGE ////////////////");
-    print("monthExp $monthExp");
-    print("dayExp $dayExp");
-    print("categoryExpense $categoryExpense");
-    print("averageExpense $averageExpense");
-    print("predictedExpense $predictedExpense");
+  Widget _homePageUi(
+    BuildContext context,
+    List expenseList,
+    dynamic monthExp,
+    dynamic dayExp,
+    List categoryExpense,
+    dynamic averageExpense,
+    dynamic predictedExpense,
+  ) {
     final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
-    return SafeArea(
+    final colors = context.appColors;
+    final bool isCurrentMonth =
+        monthVar.toString() == currentMonth && yearVar.toString() == currentYear;
+
+    final List recentForSelectedMonth = expenseList.where((item) {
+      final dateStr = (item['DATE'] ?? '').toString();
+      if (dateStr.length < 11) return false;
+      return dateStr.substring(0, 3) == monthVar &&
+          dateStr.substring(7, 11) == yearVar;
+    }).take(5).toList();
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(width * 0.04, 16, width * 0.04, 28),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CustomeAppBar(
-            title: "Home",
-            menuOntap: () {
-              Scaffold.of(context).openDrawer();
-            },
+          FintechCard(
+            gradient: colors.heroGradient,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      "${_monthController.text} ${_yearController.text} Spend",
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isCurrentMonth
+                                ? Icons.bolt_rounded
+                                : Icons.history_rounded,
+                            color: colors.accent,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isCurrentMonth ? "Live Month" : "Archive",
+                            style: TextStyle(
+                              color: colors.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "₹${_formatAmount(monthExp)}",
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.9,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (isCurrentMonth) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Daily Expense",
+                          value: "₹${_formatAmount(dayExp)}",
+                          icon: Icons.today_rounded,
+                          tint: colors.accentCyan,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Avg Expense",
+                          value: "₹${_formatAmount(averageExpense)}",
+                          icon: Icons.show_chart_rounded,
+                          tint: colors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Monthly Expense",
+                          value: "₹${_formatAmount(monthExp)}",
+                          icon: Icons.calendar_month_rounded,
+                          tint: colors.accentSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Predicted Expense",
+                          value: "₹${_formatAmount(predictedExpense)}",
+                          icon: Icons.auto_graph_rounded,
+                          tint: colors.warning,
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Month Expense",
+                          value: "₹${_formatAmount(monthExp)}",
+                          icon: Icons.calendar_month_rounded,
+                          tint: colors.accentCyan,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MiniMetricTile(
+                          label: "Average Expense",
+                          value: "₹${_formatAmount(averageExpense)}",
+                          icon: Icons.show_chart_rounded,
+                          tint: colors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.vertical,
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: CustomTextField(
+                  controller: _monthController,
+                  hintText: 'Select Month',
+                  widthSize: double.infinity,
+                  readonly: true,
+                  icon: Icons.calendar_month_rounded,
+                  textFieldOnTap: _openMonthPicker,
+                  ontap: _openMonthPicker,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: CustomTextField(
+                  controller: _yearController,
+                  hintText: 'Select Year',
+                  widthSize: double.infinity,
+                  readonly: true,
+                  icon: Icons.event_rounded,
+                  textFieldOnTap: _openYearPicker,
+                  ontap: _openYearPicker,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _buildCategorySection(context, categoryExpense),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Text(
+                "Recent Transactions",
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () {
+                  Navigator.pushReplacement(
+                    context,
+                    PageRouteBuilder(
+                      pageBuilder: (context, animation, secondaryAnimation) =>
+                          const ExpensePage(),
+                      transitionDuration: Duration.zero,
+                      reverseTransitionDuration: Duration.zero,
+                    ),
+                  );
+                },
+                child: Text(
+                  recentForSelectedMonth.isEmpty ? "Add expense" : "See all",
+                  style: TextStyle(
+                    color: colors.accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (recentForSelectedMonth.isEmpty)
+            FintechCard(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.receipt_long_rounded,
+                      color: colors.accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "No expenses yet",
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          "Recent transactions for this month will appear here.",
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            FintechCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Column(
                 children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: height * 0.02,
-                      left: width * 0.04,
-                      right: width * 0.04,
-                    ),
-                    child: monthExp.toString().isEmpty
-                        ? Column(
-                            children: [
-                              // CustomeText(
-                              //   text: "Track Mate",
-                              //   fontSize: width * 0.1,
-                              //   color: Color(0xFFC0A265),
-                              //   fontWeight: FontWeight.bold,
-                              // ),
-                              SizedBox(
-                                height: height * 0.05,
-                              ),
-                              CustomeText(
-                                text: "Lets Track Your Expense",
-                                fontSize: width * 0.05,
-                                color: SecondaryColor,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              SizedBox(
-                                height: height * 0.05,
-                              ),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  CustomeText(
-                                    text: "1. ",
-                                    fontSize: width * 0.05,
-                                    color: QuaternaryColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  Container(
-                                    width: width * 0.8,
-                                    child: CustomeText(
-                                      text:
-                                          "Navigate to Category Page and Create Category",
-                                      fontSize: width * 0.05,
-                                      color: QuaternaryColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(
-                                height: height * 0.04,
-                              ),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  CustomeText(
-                                    text: "2. ",
-                                    fontSize: width * 0.05,
-                                    color: QuaternaryColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  Container(
-                                    width: width * 0.8,
-                                    child: CustomeText(
-                                      text:
-                                          "Navigate to Expense Page and Create Expense",
-                                      fontSize: width * 0.05,
-                                      color: QuaternaryColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              SizedBox(
-                                height: height * 0.04,
-                              ),
-
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  CustomeText(
-                                    text: "3. ",
-                                    fontSize: width * 0.05,
-                                    color: QuaternaryColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  Container(
-                                    width: width * 0.8,
-                                    child: CustomeText(
-                                      text:
-                                          "Navigate to Budget Page if you want to add budget for each category",
-                                      fontSize: width * 0.05,
-                                      color: QuaternaryColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          )
-                        : monthVar == currentMonth && yearVar == currentYear
-                            ? Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Container(
-                                    height: height * 0.2,
-                                    width: width * 0.4,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      color: TertiaryColor,
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: "Monthly Expense",
-                                            fontSize: width * 0.04,
-                                            color: SecondaryColor),
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: "₹$monthExp",
-                                            fontSize: width * 0.04,
-                                            color: Colors.red),
-                                        SizedBox(
-                                          height: height * 0.04,
-                                        ),
-                                        CustomeText(
-                                            text: "Predicted Expense",
-                                            fontSize: width * 0.04,
-                                            color: SecondaryColor),
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: predictedExpense.isNaN
-                                                ? "₹${0}"
-                                                : "₹${predictedExpense.toStringAsFixed(2)}",
-                                            fontSize: width * 0.04,
-                                            color: Colors.red),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    height: height * 0.2,
-                                    width: width * 0.4,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      color: TertiaryColor,
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: "Daily Expense",
-                                            fontSize: width * 0.04,
-                                            color: SecondaryColor),
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: " ₹$dayExp",
-                                            fontSize: width * 0.04,
-                                            color: Colors.red),
-                                        SizedBox(
-                                          height: height * 0.04,
-                                        ),
-                                        CustomeText(
-                                            text: "Avg Expense",
-                                            fontSize: width * 0.04,
-                                            color: SecondaryColor),
-                                        SizedBox(
-                                          height: height * 0.01,
-                                        ),
-                                        CustomeText(
-                                            text: averageExpense.isNaN
-                                                ? "₹${0}"
-                                                : "₹${averageExpense.toStringAsFixed(2)}",
-                                            fontSize: width * 0.04,
-                                            color: Colors.red),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              )
-                            :monthExp !=0 ? Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Row(
-                                   mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Container(
-                                      height: height * 0.08,
-                                          width: width * 0.4,
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(10),
-                                            color: TertiaryColor,
-                                          ),
-                                      child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          CustomeText(
-                                              text: "Month Expense",
-                                              fontSize: width * 0.04,
-                                              color: Colors.white),
-                                          CustomeText(
-                                              text: "$monthExp",
-                                              fontSize: width * 0.04,
-                                              color: Colors.red),
-                                        ],
-                                      ),
-                                    ),
-                                  Container(
-                                      height: height * 0.08,
-                                          width: width * 0.4,
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(10),
-                                            color: TertiaryColor,
-                                          ),
-                                      child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          CustomeText(
-                                              text: "Average Expense",
-                                              fontSize: width * 0.04,
-                                              color: Colors.white),
-                                          CustomeText(
-                                              text: "$averageExpense",
-                                              fontSize: width * 0.04,
-                                              color: Colors.red),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ):Container(),
-                  ),
-                  SizedBox(
-                    height: height * 0.05,
-                  ),
-                  monthExp.toString().isEmpty
-                      ? Container()
-                      : Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                CustomTextField(
-                                  controller: _monthController,
-                                  hintText: 'Select Month',
-                                  widthSize: width * 0.4,
-                                  readonly: true,
-                                  icon: Icons.calendar_month,
-                                  ontap: () {
-                                    showDialog(
-                                        context: context,
-                                        builder: (context) {
-                                          return Monthselection(
-                                            onTap: (value) {
-                                              _monthController.text = value[0];
-                                              monthVar = value[1];
-
-                                              if (_yearController
-                                                  .text.isEmpty) {
-                                                BlocProvider.of<ExpenseBloc>(
-                                                        context)
-                                                    .add(ExpenseEvent
-                                                        .fetchExpense(
-                                                            monthVar,
-                                                            DateFormat('yyyy')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            DateFormat(
-                                                                    'MMM dd yyyy')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            false));
-                                              } else {
-                                                BlocProvider.of<ExpenseBloc>(
-                                                        context)
-                                                    .add(ExpenseEvent
-                                                        .fetchExpense(
-                                                            monthVar,
-                                                            yearVar,
-                                                            DateFormat(
-                                                                    'MMM dd yyyy')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            false));
-                                              }
-                                            },
-                                          );
-                                        });
-                                  },
-                                ),
-                                CustomTextField(
-                                  controller: _yearController,
-                                  hintText: 'Select Year',
-                                  widthSize: width * 0.4,
-                                  readonly: true,
-                                  icon: Icons.calendar_today,
-                                  ontap: () async {
-                                    showDialog(
-                                        context: context,
-                                        builder: (context) {
-                                          return Yearselection(
-                                            onTap: (value) {
-                                              _yearController.text =
-                                                  value.toString();
-                                              yearVar = value;
-
-                                              if (_monthController
-                                                  .text.isEmpty) {
-                                                BlocProvider.of<ExpenseBloc>(
-                                                        context)
-                                                    .add(ExpenseEvent
-                                                        .fetchExpense(
-                                                            DateFormat('MMM')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            yearVar,
-                                                            DateFormat(
-                                                                    'MMM dd yyyy')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            false));
-                                              } else {
-                                                BlocProvider.of<ExpenseBloc>(
-                                                        context)
-                                                    .add(ExpenseEvent
-                                                        .fetchExpense(
-                                                            monthVar,
-                                                            yearVar,
-                                                            DateFormat(
-                                                                    'MMM dd yyyy')
-                                                                .format(DateTime
-                                                                    .now()),
-                                                            false));
-                                              }
-                                            },
-                                          );
-                                        });
-                                  },
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: height * 0.05,
-                            ),
-                            categoryExpense.isEmpty
-                                ? CustomeText(
-                                    text: "No Data Found",
-                                    fontSize: width * 0.06,
-                                    color: SecondaryColor)
-                                : SizedBox(
-                                    height: 200,
-                                    child: PieChart(
-                                      PieChartData(
-                                        sections: _getSections(categoryExpense),
-                                        centerSpaceRadius: 50,
-                                        borderData: FlBorderData(show: false),
-                                      ),
-                                    ),
-                                  ),
-                            Padding(
-                              padding: EdgeInsets.only(
-                                  left: width * 0.04, top: height * 0.06),
-                              child: SingleChildScrollView(
-                                child: Column(
-                                  children: [
-                                    for (var i = 0;
-                                        i < categoryExpense.length;
-                                        i++)
-                                      Row(
-                                        children: [
-                                          Padding(
-                                            padding: EdgeInsets.only(
-                                                left: width * 0.02,
-                                                right: width * 0.04),
-                                            child: Container(
-                                              width: width * 0.05,
-                                              height: width * 0.05,
-                                              color: colorsList[i],
-                                            ),
-                                          ),
-                                          Container(
-                                            width: width * 0.5,
-                                            child: CustomeText(
-                                                text: categoryExpense[i]
-                                                    ['CATEG_NAME'],
-                                                fontSize: width * 0.05,
-                                                color: Colors.white),
-                                          ),
-                                          Padding(
-                                            padding:
-                                                EdgeInsets.all(width * 0.02),
-                                            child: CustomeText(
-                                                text:
-                                                    "₹${categoryExpense[i]['AMOUNT'].toString()}",
-                                                fontSize: width * 0.05,
-                                                color: QuaternaryColor),
-                                          )
-                                        ],
-                                      )
-                                  ],
-                                ),
-                              ),
-                            )
-                          ],
-                        ),
+                  for (int i = 0; i < recentForSelectedMonth.length; i++) ...[
+                    _RecentTransactionRow(item: recentForSelectedMonth[i]),
+                    if (i < recentForSelectedMonth.length - 1)
+                      Divider(
+                        color: colors.border,
+                        height: 12,
+                        thickness: 0.7,
+                      ),
+                  ],
                 ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openMonthPicker() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return Monthselection(
+          onTap: (value) {
+            _monthController.text = value[0];
+            monthVar = value[1];
+            final selectedYear = _yearController.text.isEmpty
+                ? DateFormat('yyyy').format(DateTime.now())
+                : yearVar.toString();
+            BlocProvider.of<ExpenseBloc>(context).add(
+              ExpenseEvent.fetchExpense(
+                monthVar,
+                selectedYear,
+                DateFormat('MMM dd yyyy').format(DateTime.now()),
+                false,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openYearPicker() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return Yearselection(
+          onTap: (value) {
+            _yearController.text = value.toString();
+            yearVar = value.toString();
+            final selectedMonth = _monthController.text.isEmpty
+                ? DateFormat('MMM').format(DateTime.now())
+                : monthVar.toString();
+            BlocProvider.of<ExpenseBloc>(context).add(
+              ExpenseEvent.fetchExpense(
+                selectedMonth,
+                yearVar,
+                DateFormat('MMM dd yyyy').format(DateTime.now()),
+                false,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildCategorySection(BuildContext context, List categoryExpense) {
+    final colors = context.appColors;
+    final sortedCategoryExpense = List<dynamic>.from(categoryExpense)
+      ..sort((a, b) => ((b['AMOUNT'] as num).toDouble())
+          .compareTo((a['AMOUNT'] as num).toDouble()));
+
+    if (sortedCategoryExpense.isEmpty) {
+      return FintechCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  "Expense Breakdown",
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  "0 categories",
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Center(
+              child: Column(
+                children: [
+                  Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceElevated,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: colors.border,
+                        width: 4,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.pie_chart_outline_rounded,
+                      color: colors.accent,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    "No expenses yet",
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Add an expense to see your category breakdown.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      );
+    }
+
+    return FintechCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                "Expense Breakdown",
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                "${sortedCategoryExpense.length} categories",
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 196,
+            child: PieChart(
+              PieChartData(
+                sections: _getSections(sortedCategoryExpense),
+                centerSpaceRadius: 54,
+                sectionsSpace: 3,
+                borderData: FlBorderData(show: false),
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Divider(color: colors.border, height: 1),
+          const SizedBox(height: 14),
+          for (var i = 0; i < sortedCategoryExpense.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: i == sortedCategoryExpense.length - 1 ? 0 : 12,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: colorsList[i % colorsList.length],
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      sortedCategoryExpense[i]['CATEG_NAME'].toString(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    "₹${_formatAmount(sortedCategoryExpense[i]['AMOUNT'])}",
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<PieChartSectionData> _getSections(List data) {
+    return [
+      for (var i = 0; i < data.length; i++)
+        PieChartSectionData(
+          value: (data[i]['AMOUNT'] as num).toDouble(),
+          color: colorsList[i % colorsList.length],
+          showTitle: false,
+          radius: 48,
+        ),
+    ];
+  }
+
+  final List<Color> colorsList = const [
+    Color(0xFF00C896),
+    Color(0xFF38BDF8),
+    Color(0xFF6366F1),
+    Color(0xFFF59E0B),
+    Color(0xFFEC4899),
+    Color(0xFFA855F7),
+    Color(0xFFEF4444),
+    Color(0xFF14B8A6),
+    Color(0xFFF97316),
+    Color(0xFF84CC16),
+    Color(0xFF06B6D4),
+    Color(0xFFEAB308),
+    Color(0xFF8B5CF6),
+    Color(0xFF10B981),
+    Color(0xFF3B82F6),
+    Color(0xFFF43F5E),
+    Color(0xFF22C55E),
+    Color(0xFFFB923C),
+    Color(0xFF64748B),
+    Color(0xFF2DD4BF),
+  ];
+}
+
+class _MiniMetricTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color tint;
+
+  const _MiniMetricTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.border.withValues(alpha: 0.8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: tint, size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
           ),
@@ -538,41 +734,65 @@ class _Home_PageState extends State<Home_Page> {
       ),
     );
   }
+}
 
-  List<PieChartSectionData> _getSections(Data) {
-    return [
-      for (var i = 0; i < Data.length; i++)
-        PieChartSectionData(
-          value: Data[i]['AMOUNT'],
-          color: colorsList[i],
-          title: "${Data[i]['PERCENTAGE'].toStringAsFixed(2)}%",
-          titleStyle: TextStyle(
-              color: Colors.black, fontSize: 12, fontWeight: FontWeight.w900),
-          radius: 60,
-        ),
-    ];
+class _RecentTransactionRow extends StatelessWidget {
+  final Map item;
+
+  const _RecentTransactionRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final category = (item['CATEG_NAME'] ?? '').toString();
+    final date = (item['DATE'] ?? '').toString();
+    final note = (item['NOTE'] ?? '').toString().trim();
+    final amountVal = double.tryParse((item['AMOUNT'] ?? '').toString()) ?? 0.0;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          CategoryAvatar(name: category, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  category,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  note.isNotEmpty ? "$date • $note" : date,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            "-₹${amountVal.toStringAsFixed(2)}",
+            style: TextStyle(
+              color: colors.danger,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
-
-  List<Color> colorsList = [
-    Colors.red,
-    Colors.blue,
-    Colors.green,
-    Colors.orange,
-    Colors.purple,
-    Colors.yellow,
-    Colors.cyan,
-    Colors.teal,
-    Colors.pink,
-    Colors.lime,
-    Colors.indigo,
-    Colors.amber,
-    Colors.brown,
-    Colors.grey,
-    Colors.lightBlue,
-    Colors.lightGreen,
-    Colors.deepOrange,
-    Colors.deepPurple,
-    Colors.blueGrey,
-    Colors.black,
-  ];
 }
