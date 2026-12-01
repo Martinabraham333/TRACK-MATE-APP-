@@ -235,6 +235,7 @@ void main() {
           notesEnabled: false,
           soundEnabled: false,
           vibrationEnabled: false,
+          personalReminderSound: 'reminder_chime',
         ),
       );
 
@@ -246,6 +247,7 @@ void main() {
       expect(reloaded.notesEnabled, isFalse);
       expect(reloaded.soundEnabled, isFalse);
       expect(reloaded.vibrationEnabled, isFalse);
+      expect(reloaded.personalReminderSound, 'reminder_chime');
     });
 
     testWidgets(
@@ -286,6 +288,9 @@ void main() {
       expect(find.text('Quick Notes'), findsOneWidget);
       expect(find.text('Notification Sound'), findsOneWidget);
       expect(find.text('Vibration'), findsOneWidget);
+      expect(find.text('Personal Reminder Sound'), findsOneWidget);
+      expect(find.text('Reminder Bell (Default)'), findsOneWidget);
+      expect(find.text('Soft Chime'), findsOneWidget);
       expect(find.text('Morning • 9:00 AM'), findsOneWidget);
       expect(find.text('Noon • 12:00 PM'), findsOneWidget);
       expect(find.text('Afternoon • 3:00 PM'), findsOneWidget);
@@ -296,6 +301,54 @@ void main() {
       expect(find.text('Test Diary'), findsOneWidget);
       expect(find.text('Test Notes'), findsOneWidget);
       expect(find.text('Device & Battery Troubleshooting'), findsOneWidget);
+    });
+
+    test('personalReminderNotifyAt schedules 10 min before or at reminder time when <10 min away',
+        () {
+      final scheduled = DateTime(2026, 12, 2, 10, 30);
+      final moreThanTenMinBefore = DateTime(2026, 12, 2, 10, 15);
+      final lessThanTenMinBefore = DateTime(2026, 12, 2, 10, 22);
+      final afterScheduled = DateTime(2026, 12, 2, 10, 31);
+
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: scheduled,
+          now: moreThanTenMinBefore,
+        ),
+        DateTime(2026, 12, 2, 10, 20),
+      );
+
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: scheduled,
+          now: lessThanTenMinBefore,
+        ),
+        DateTime(2026, 12, 2, 10, 30),
+      );
+
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: DateTime(2026, 12, 2, 9, 57),
+          now: DateTime(2026, 12, 2, 9, 56),
+        ),
+        DateTime(2026, 12, 2, 9, 57),
+      );
+
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: scheduled,
+          now: afterScheduled,
+        ),
+        isNull,
+      );
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: scheduled,
+          now: moreThanTenMinBefore,
+          isCompleted: true,
+        ),
+        isNull,
+      );
     });
   });
 }

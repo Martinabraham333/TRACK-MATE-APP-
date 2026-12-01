@@ -67,6 +67,7 @@ class NotificationPreferences {
   final bool notesEnabled;
   final bool soundEnabled;
   final bool vibrationEnabled;
+  final String personalReminderSound;
 
   const NotificationPreferences({
     this.masterEnabled = true,
@@ -76,6 +77,7 @@ class NotificationPreferences {
     this.notesEnabled = true,
     this.soundEnabled = true,
     this.vibrationEnabled = true,
+    this.personalReminderSound = 'reminder_bell',
   });
 
   bool isModuleEnabled(NotificationModule module) {
@@ -100,6 +102,7 @@ class NotificationPreferences {
     bool? notesEnabled,
     bool? soundEnabled,
     bool? vibrationEnabled,
+    String? personalReminderSound,
   }) {
     return NotificationPreferences(
       masterEnabled: masterEnabled ?? this.masterEnabled,
@@ -109,6 +112,8 @@ class NotificationPreferences {
       notesEnabled: notesEnabled ?? this.notesEnabled,
       soundEnabled: soundEnabled ?? this.soundEnabled,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
+      personalReminderSound:
+          personalReminderSound ?? this.personalReminderSound,
     );
   }
 }

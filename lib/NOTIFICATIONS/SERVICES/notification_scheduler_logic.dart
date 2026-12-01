@@ -117,17 +117,22 @@ class NotificationPlanner {
 
   static const Duration personalReminderLeadTime = Duration(minutes: 10);
 
-  /// Returns the local DateTime 10 minutes before [scheduledAt], or `null` if
-  /// [isCompleted] is true or that 10-minute-before time is not after [now].
+  /// Returns the local DateTime 10 minutes before [scheduledAt] when that
+  /// lead time is still in the future, or [scheduledAt] itself if the reminder
+  /// is less than 10 minutes away (and still in the future). Returns `null` if
+  /// [isCompleted] is true or [scheduledAt] is not after [now].
   static DateTime? personalReminderNotifyAt({
     required DateTime scheduledAt,
     required DateTime now,
     bool isCompleted = false,
   }) {
     if (isCompleted) return null;
+    if (!scheduledAt.isAfter(now)) return null;
     final notifyAt = scheduledAt.subtract(personalReminderLeadTime);
-    if (!notifyAt.isAfter(now)) return null;
-    return notifyAt;
+    if (notifyAt.isAfter(now)) {
+      return notifyAt;
+    }
+    return scheduledAt;
   }
 
   static String personalReminderChannelId(

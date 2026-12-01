@@ -6,6 +6,7 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_alert_box.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_button.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
 import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
 import 'package:track_mate/REMINDERS/MODELS/reminder_model.dart';
 
@@ -49,11 +50,30 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
           TimeOfDay(hour: defaultTime.hour, minute: defaultTime.minute);
       _soundName = kReminderSounds.first.resourceName;
       _isCompleted = false;
+      _loadDefaultSound();
+    }
+  }
+
+  Future<void> _loadDefaultSound() async {
+    final prefs = await NotificationService.instance.loadPreferences();
+    if (!mounted) return;
+    setState(() => _soundName = prefs.personalReminderSound);
+  }
+
+  Future<void> _onSoundTapped(String soundName) async {
+    setState(() => _soundName = soundName);
+    await NotificationService.instance.previewReminderSound(soundName);
+    final prefs = await NotificationService.instance.loadPreferences();
+    if (prefs.personalReminderSound != soundName) {
+      await NotificationService.instance.savePreferences(
+        prefs.copyWith(personalReminderSound: soundName),
+      );
     }
   }
 
   @override
   void dispose() {
+    NotificationService.instance.stopReminderSoundPreview();
     _titleController.dispose();
     _descController.dispose();
     super.dispose();
@@ -302,9 +322,7 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
                           side: BorderSide(
                             color: selected ? colors.accent : colors.border,
                           ),
-                          onSelected: (_) => setState(
-                            () => _soundName = sound.resourceName,
-                          ),
+                          onSelected: (_) => _onSoundTapped(sound.resourceName),
                         );
                       }).toList(),
                     ),

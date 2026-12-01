@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -58,7 +59,11 @@ class NotificationService {
   static const _keyNotes = 'notif_notes_enabled';
   static const _keySound = 'notif_sound_enabled';
   static const _keyVibration = 'notif_vibration_enabled';
+  static const _keyPersonalReminderSound = 'notif_personal_reminder_sound';
   static const _keyLastSyncedDate = 'notif_last_synced_date';
+
+  static const MethodChannel _soundPreviewChannel =
+      MethodChannel('com.example.track_mate/sound_preview');
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -67,6 +72,7 @@ class NotificationService {
   bool _tzInitialized = false;
   String? _activeTimezoneName;
   Future<void>? _syncQueue;
+  final Map<int, Future<void>> _personalReminderQueues = {};
   String? _pendingLaunchPayload;
 
   Future<void> initialize() async {
@@ -94,14 +100,18 @@ class NotificationService {
             onDidReceiveBackgroundNotificationResponse:
                 notificationTapBackground,
           )
-          .timeout(const Duration(milliseconds: 600));
-      final launchDetails = await _plugin
-          .getNotificationAppLaunchDetails()
-          .timeout(const Duration(milliseconds: 600));
-      if (launchDetails?.didNotificationLaunchApp == true) {
-        _pendingLaunchPayload = launchDetails?.notificationResponse?.payload;
-      }
+          .timeout(const Duration(seconds: 5));
       _initialized = true;
+      try {
+        final launchDetails = await _plugin
+            .getNotificationAppLaunchDetails()
+            .timeout(const Duration(seconds: 3));
+        if (launchDetails?.didNotificationLaunchApp == true) {
+          _pendingLaunchPayload = launchDetails?.notificationResponse?.payload;
+        }
+      } catch (e) {
+        debugPrint('getNotificationAppLaunchDetails skipped: $e');
+      }
       final prefs = await loadPreferences();
       await ensureNotificationChannels(prefs);
     } catch (e) {
@@ -197,7 +207,7 @@ class NotificationService {
     }
     try {
       final info = await FlutterTimezone.getLocalTimezone()
-          .timeout(const Duration(milliseconds: 600));
+          .timeout(const Duration(seconds: 3));
       if (info.identifier.isNotEmpty && info.identifier != _activeTimezoneName) {
         tz.setLocalLocation(tz.getLocation(info.identifier));
         _activeTimezoneName = info.identifier;
@@ -361,6 +371,11 @@ class NotificationService {
 
   Future<NotificationPreferences> loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedSound =
+        prefs.getString(_keyPersonalReminderSound) ?? 'reminder_bell';
+    final validSound = kReminderSounds.any((s) => s.resourceName == savedSound)
+        ? savedSound
+        : 'reminder_bell';
     return NotificationPreferences(
       masterEnabled: prefs.getBool(_keyMaster) ?? true,
       expenseEnabled: prefs.getBool(_keyExpense) ?? true,
@@ -369,6 +384,7 @@ class NotificationService {
       notesEnabled: prefs.getBool(_keyNotes) ?? true,
       soundEnabled: prefs.getBool(_keySound) ?? true,
       vibrationEnabled: prefs.getBool(_keyVibration) ?? true,
+      personalReminderSound: validSound,
     );
   }
 
@@ -381,7 +397,28 @@ class NotificationService {
     await prefs.setBool(_keyNotes, value.notesEnabled);
     await prefs.setBool(_keySound, value.soundEnabled);
     await prefs.setBool(_keyVibration, value.vibrationEnabled);
+    await prefs.setString(_keyPersonalReminderSound, value.personalReminderSound);
     await ensureNotificationChannels(value);
+  }
+
+  /// Plays an immediate audio preview of a Personal Reminder raw sound
+  /// (`reminder_bell` or `reminder_chime`), stopping any active preview first.
+  Future<void> previewReminderSound(String soundName) async {
+    try {
+      await _soundPreviewChannel.invokeMethod<bool>(
+        'playPreview',
+        {'soundName': soundName},
+      );
+    } catch (e) {
+      debugPrint('previewReminderSound($soundName) skipped: $e');
+    }
+  }
+
+  /// Stops any currently playing Personal Reminder sound preview.
+  Future<void> stopReminderSoundPreview() async {
+    try {
+      await _soundPreviewChannel.invokeMethod<bool>('stopPreview');
+    } catch (_) {}
   }
 
   Future<NotificationCompletionStatus> evaluateTodayCompletion({
@@ -545,7 +582,16 @@ class NotificationService {
     );
   }
 
-  Future<void> schedulePersonalReminder(ReminderModel reminder) async {
+  Future<void> schedulePersonalReminder(ReminderModel reminder) {
+    final prev = _personalReminderQueues[reminder.id] ?? Future<void>.value();
+    final next = prev
+        .catchError((_) {})
+        .then((_) => _performSchedulePersonalReminder(reminder));
+    _personalReminderQueues[reminder.id] = next;
+    return next;
+  }
+
+  Future<void> _performSchedulePersonalReminder(ReminderModel reminder) async {
     try {
       await initialize();
       await refreshLocalTimezone();
@@ -573,15 +619,21 @@ class NotificationService {
       final scheduleMode = exactMode == AndroidScheduleMode.exactAllowWhileIdle
           ? AndroidScheduleMode.alarmClock
           : exactMode;
-      final tzDate = tz.TZDateTime.now(tz.local).add(notifyAt.difference(now));
+      final tzDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.local,
+        notifyAt.millisecondsSinceEpoch,
+      );
 
       final timeLabel = DateFormat('MMM dd, hh:mm a').format(scheduled);
       final body = reminder.description.trim().isEmpty
           ? 'Scheduled for $timeLabel'
           : '$timeLabel • ${reminder.description.trim()}';
 
+      final selectedSound = prefs.personalReminderSound.trim().isEmpty
+          ? 'reminder_bell'
+          : prefs.personalReminderSound.trim();
       final channelId = NotificationPlanner.personalReminderChannelId(
-        reminder.soundName,
+        selectedSound,
         soundEnabled: prefs.soundEnabled,
         vibrationEnabled: prefs.vibrationEnabled,
       );
@@ -595,7 +647,7 @@ class NotificationService {
         icon: '@mipmap/ic_launcher',
         playSound: prefs.soundEnabled,
         sound: prefs.soundEnabled
-            ? RawResourceAndroidNotificationSound(reminder.soundName)
+            ? RawResourceAndroidNotificationSound(selectedSound)
             : null,
         enableVibration: prefs.vibrationEnabled,
         channelShowBadge: true,
@@ -637,16 +689,21 @@ class NotificationService {
     }
   }
 
-  Future<void> cancelPersonalReminder(int reminderId) async {
-    try {
-      await initialize();
-      if (!_initialized) return;
-      await _plugin.cancel(
-        NotificationPlanner.personalReminderNotificationId(reminderId),
-      );
-    } catch (e) {
-      debugPrint('cancelPersonalReminder($reminderId) skipped: $e');
-    }
+  Future<void> cancelPersonalReminder(int reminderId) {
+    final prev = _personalReminderQueues[reminderId] ?? Future<void>.value();
+    final next = prev.catchError((_) {}).then((_) async {
+      try {
+        await initialize();
+        if (!_initialized) return;
+        await _plugin.cancel(
+          NotificationPlanner.personalReminderNotificationId(reminderId),
+        );
+      } catch (e) {
+        debugPrint('cancelPersonalReminder($reminderId) skipped: $e');
+      }
+    });
+    _personalReminderQueues[reminderId] = next;
+    return next;
   }
 
   Future<void> syncPersonalReminders(List<ReminderModel> reminders) async {

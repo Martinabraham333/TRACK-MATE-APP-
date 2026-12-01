@@ -134,7 +134,7 @@ void main() {
       expect(ch, 'track_mate_personal_reminder_v2_reminder_bell_sv');
     });
 
-    test('schedules 10 minutes before reminder time and skips if < 10 minutes left',
+    test('schedules 10 minutes before reminder time or at reminder time if < 10 minutes left',
         () {
       final scheduled = DateTime(2026, 12, 2, 10, 30);
 
@@ -145,18 +145,27 @@ void main() {
       );
       expect(notifyAt, DateTime(2026, 12, 2, 10, 20));
 
-      // 10:20 AM or 10:25 AM (< 10 mins before 10:30 AM) -> null (no immediate alert)
+      // 10:20 AM or 10:25 AM (< 10 mins before 10:30 AM) -> schedules at 10:30 AM
       expect(
         NotificationPlanner.personalReminderNotifyAt(
           scheduledAt: scheduled,
           now: DateTime(2026, 12, 2, 10, 20),
         ),
-        isNull,
+        scheduled,
       );
       expect(
         NotificationPlanner.personalReminderNotifyAt(
           scheduledAt: scheduled,
           now: DateTime(2026, 12, 2, 10, 25),
+        ),
+        scheduled,
+      );
+
+      // Past reminder -> null
+      expect(
+        NotificationPlanner.personalReminderNotifyAt(
+          scheduledAt: scheduled,
+          now: DateTime(2026, 12, 2, 10, 31),
         ),
         isNull,
       );

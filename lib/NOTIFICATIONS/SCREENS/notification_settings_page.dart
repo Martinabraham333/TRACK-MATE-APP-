@@ -7,6 +7,8 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
 import 'package:track_mate/NOTIFICATIONS/MODELS/notification_preferences.dart';
 import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
+import 'package:track_mate/REMINDERS/MODELS/reminder_model.dart';
+import 'package:track_mate/REMINDERS/REPOSITORIES/reminder_repository.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.dart';
 
 class NotificationSettingsPage extends StatefulWidget {
@@ -26,6 +28,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
   );
   int _pendingCount = 0;
   bool _loading = true;
+  String? _previewingSound;
 
   @override
   void initState() {
@@ -36,6 +39,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
 
   @override
   void dispose() {
+    NotificationService.instance.stopReminderSoundPreview();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -91,6 +95,22 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
     }
 
     await _refreshStatusAndSync();
+  }
+
+  Future<void> _previewPersonalSound(String soundName) async {
+    setState(() => _previewingSound = soundName);
+    await NotificationService.instance.previewReminderSound(soundName);
+  }
+
+  Future<void> _selectPersonalSound(String soundName) async {
+    await _previewPersonalSound(soundName);
+    final updated = _prefs.copyWith(personalReminderSound: soundName);
+    setState(() => _prefs = updated);
+    await NotificationService.instance.savePreferences(updated);
+    try {
+      final reminders = await context.read<ReminderRepository>().fetchReminders();
+      await NotificationService.instance.syncPersonalReminders(reminders);
+    } catch (_) {}
   }
 
   Future<void> _sendTest(NotificationModule module, String label) async {
@@ -345,6 +365,45 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                               _prefs.copyWith(vibrationEnabled: val),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      "Personal Reminder Sound",
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FintechCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      child: Column(
+                        children: [
+                          for (int i = 0; i < kReminderSounds.length; i++) ...[
+                            if (i > 0) Divider(color: colors.border, height: 1),
+                            _PersonalSoundOptionTile(
+                              label: kReminderSounds[i].label,
+                              subtitle: i == 0
+                                  ? "Classic clear alert bell"
+                                  : "Gentle melodic chime",
+                              selected: _prefs.personalReminderSound ==
+                                  kReminderSounds[i].resourceName,
+                              isPreviewing: _previewingSound ==
+                                  kReminderSounds[i].resourceName,
+                              onSelect: () => _selectPersonalSound(
+                                kReminderSounds[i].resourceName,
+                              ),
+                              onPreview: () => _previewPersonalSound(
+                                kReminderSounds[i].resourceName,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -740,6 +799,94 @@ class _ModuleSwitchTile extends StatelessWidget {
               value: value,
               activeTrackColor: colors.accent,
               onChanged: enabled ? onChanged : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonalSoundOptionTile extends StatelessWidget {
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final bool isPreviewing;
+  final VoidCallback onSelect;
+  final VoidCallback onPreview;
+
+  const _PersonalSoundOptionTile({
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.isPreviewing,
+    required this.onSelect,
+    required this.onPreview,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onSelect,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: (selected ? colors.accent : colors.textSecondary)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                color: selected ? colors.accent : colors.textSecondary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Play $label',
+              onPressed: onPreview,
+              style: IconButton.styleFrom(
+                backgroundColor: colors.accent.withValues(alpha: 0.12),
+                foregroundColor: colors.accent,
+              ),
+              icon: Icon(
+                isPreviewing
+                    ? Icons.volume_up_rounded
+                    : Icons.play_arrow_rounded,
+                size: 20,
+              ),
             ),
           ],
         ),
