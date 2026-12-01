@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 
 class Monthselection extends StatelessWidget {
   final Function onTap;
@@ -22,8 +23,7 @@ class Monthselection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final size = MediaQuery.sizeOf(context);
     final colors = context.appColors;
     return Dialog(
       backgroundColor: colors.surface,
@@ -31,13 +31,17 @@ class Monthselection extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: colors.border),
       ),
-      child: Container(
-        height: height * 0.56,
-        width: width * 0.8,
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.dialogWidth(size.width),
+          maxHeight: size.height * 0.65,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Row(
               children: [
                 Icon(
@@ -68,8 +72,8 @@ class Monthselection extends StatelessWidget {
             const SizedBox(height: 10),
             Expanded(
               child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: AppResponsive.isSmallPhone(size.width) ? 2 : 2,
                   childAspectRatio: 2.5,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
@@ -93,6 +97,8 @@ class Monthselection extends StatelessWidget {
                         ),
                         child: Text(
                           months[index][0],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.textPrimary,
                             fontSize: 14,
@@ -108,6 +114,7 @@ class Monthselection extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -120,8 +127,7 @@ class Yearselection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
+    final size = MediaQuery.sizeOf(context);
     final colors = context.appColors;
     return Dialog(
       backgroundColor: colors.surface,
@@ -129,13 +135,17 @@ class Yearselection extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: colors.border),
       ),
-      child: Container(
-        height: height * 0.56,
-        width: width * 0.8,
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.dialogWidth(size.width),
+          maxHeight: size.height * 0.65,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Row(
               children: [
                 Icon(
@@ -166,8 +176,8 @@ class Yearselection extends StatelessWidget {
             const SizedBox(height: 10),
             Expanded(
               child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: AppResponsive.isSmallPhone(size.width) ? 2 : 3,
                   childAspectRatio: 2.1,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
@@ -206,6 +216,7 @@ class Yearselection extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

@@ -1,0 +1,301 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:track_mate/CONSTANTS.dart';
+import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
+import 'package:track_mate/DIARY/SERVICES/diary_crypto_service.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/MODELS/expense_model.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
+import 'package:track_mate/NOTES/MODELS/note_model.dart';
+import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
+import 'package:track_mate/NOTIFICATIONS/MODELS/notification_preferences.dart';
+import 'package:track_mate/NOTIFICATIONS/SCREENS/notification_settings_page.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_scheduler_logic.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.dart';
+
+class _StubExpenseRepo extends ExpenseRepository {
+  @override
+  Future<List<ExpenseModel>> fetchExpenseByDate(date) async => [];
+}
+
+class _StubWorkoutRepo extends WorkoutRepository {
+  @override
+  Future<List<WorkoutModel>> fetchWorkouts() async => [];
+
+  @override
+  Future<List<WorkoutLogModel>> fetchAllLogs() async => [];
+}
+
+class _StubDiaryRepo extends DiaryRepository {
+  _StubDiaryRepo() : super(DiaryCryptoService());
+
+  @override
+  Future<bool> hasEntryForDate(String date) async => false;
+}
+
+class _StubNoteRepo extends NoteRepository {
+  @override
+  Future<List<NoteModel>> fetchNotes() async => [];
+}
+
+void main() {
+  group('NotificationPlanner scheduling & completion rules', () {
+    test('generates 40 unique deterministic IDs across 4 modules and 2 days',
+        () {
+      final ids = NotificationPlanner.allIds();
+      expect(ids.length, 40);
+      expect(ids.toSet().length, 40);
+
+      final today = DateTime(2026, 12, 1);
+      final tomorrow = DateTime(2026, 12, 2);
+      final todayIds =
+          NotificationPlanner.idsForDate(NotificationModule.expense, today);
+      final tomorrowIds =
+          NotificationPlanner.idsForDate(NotificationModule.expense, tomorrow);
+      expect(todayIds.toSet().intersection(tomorrowIds.toSet()), isEmpty);
+    });
+
+    test('skips past slots on reopen and skips completed modules only for today',
+        () {
+      final now = DateTime(2026, 12, 1, 13, 30); // 1:30 PM -> 3, 6, 9 PM left
+      const prefs = NotificationPreferences();
+      const completion = NotificationCompletionStatus(
+        expenseCompleted: true,
+        workoutCompleted: false,
+        diaryCompleted: true,
+        notesCompleted: false,
+      );
+
+      final plan = NotificationPlanner.buildSchedulePlan(
+        now: now,
+        prefs: prefs,
+        completion: completion,
+      );
+
+      // Today: only workout (3 slots) + notes (3 slots) = 6
+      final todayItems = plan.where(
+        (p) =>
+            p.scheduledLocal.year == 2026 &&
+            p.scheduledLocal.month == 12 &&
+            p.scheduledLocal.day == 1,
+      );
+      expect(todayItems.length, 6);
+      expect(
+        todayItems.every((p) =>
+            p.module == NotificationModule.workout ||
+            p.module == NotificationModule.notes),
+        isTrue,
+      );
+      expect(todayItems.every((p) => p.scheduledLocal.isAfter(now)), isTrue);
+
+      // Tomorrow: all 4 modules * 5 slots = 20
+      final tomorrowItems = plan.where(
+        (p) =>
+            p.scheduledLocal.year == 2026 &&
+            p.scheduledLocal.month == 12 &&
+            p.scheduledLocal.day == 2,
+      );
+      expect(tomorrowItems.length, 20);
+    });
+
+    test('skips entire day when all 4 modules are completed and respects master switch',
+        () {
+      final now = DateTime(2026, 12, 1, 8, 0);
+      const allDone = NotificationCompletionStatus(
+        expenseCompleted: true,
+        workoutCompleted: true,
+        diaryCompleted: true,
+        notesCompleted: true,
+      );
+
+      final planAllDone = NotificationPlanner.buildSchedulePlan(
+        now: now,
+        prefs: const NotificationPreferences(),
+        completion: allDone,
+      );
+      expect(
+        planAllDone.where((p) => p.scheduledLocal.day == 1),
+        isEmpty,
+      );
+      expect(
+        planAllDone.where((p) => p.scheduledLocal.day == 2).length,
+        20,
+      );
+
+      final planMasterOff = NotificationPlanner.buildSchedulePlan(
+        now: now,
+        prefs: const NotificationPreferences(masterEnabled: false),
+        completion: const NotificationCompletionStatus(
+          expenseCompleted: false,
+          workoutCompleted: false,
+          diaryCompleted: false,
+          notesCompleted: false,
+        ),
+      );
+      expect(planMasterOff, isEmpty);
+    });
+
+    test('evaluates expense, workout, and note completion accurately', () {
+      final today = DateTime(2026, 12, 1);
+
+      expect(
+        NotificationPlanner.isExpenseCompletedForDate([
+          ExpenseModel(
+            val1: '1',
+            val2: '50',
+            val3: 'Dec 01 2026',
+            val4: '1',
+            val5: 'Food',
+          ),
+        ], today),
+        isTrue,
+      );
+      expect(NotificationPlanner.isExpenseCompletedForDate([], today), isFalse);
+
+      final workouts = [
+        WorkoutModel(
+          id: 1,
+          name: 'Push-ups',
+          description: '',
+          type: 'Strength',
+          targetDuration: 15,
+          createdAt: '2026-12-01T08:00:00',
+        ),
+      ];
+      final logs = [
+        WorkoutLogModel(
+          logId: 1,
+          workoutId: 1,
+          workoutName: 'Push-ups',
+          workoutType: 'Strength',
+          date: '2026-12-01',
+          completedAt: '2026-12-01T10:00:00',
+          durationMinutes: 15,
+          sessionsCount: 1,
+          notes: '',
+        ),
+      ];
+      expect(
+        NotificationPlanner.isWorkoutCompletedForDate(workouts, logs, today),
+        isTrue,
+      );
+      expect(
+        NotificationPlanner.isWorkoutCompletedForDate(workouts, [], today),
+        isFalse,
+      );
+
+      expect(
+        NotificationPlanner.isNoteCompletedForDate([
+          NoteModel(
+            id: 1,
+            title: 'Secret Diary/Note Title',
+            content: 'Private secret content',
+            createdAt: '2026-12-01T09:00:00',
+            updatedAt: '2026-12-01T09:00:00',
+          ),
+        ], today),
+        isTrue,
+      );
+    });
+    test('provides distinct channels and raw sounds for each module', () {
+      final channels = NotificationModule.values
+          .map((m) => NotificationPlanner.channelIdForModule(m))
+          .toSet();
+      final sounds = NotificationModule.values
+          .map(NotificationPlanner.rawSoundNameForModule)
+          .toSet();
+      expect(channels.length, 4);
+      expect(sounds.length, 4);
+      expect(
+        NotificationPlanner.channelIdForModule(
+          NotificationModule.expense,
+          soundEnabled: false,
+          vibrationEnabled: true,
+        ),
+        'track_mate_expense_v2_mv',
+      );
+    });
+  });
+
+  group('Notification preferences & settings UI', () {
+    test('persists preferences including sound & vibration across reloads',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final initial = await NotificationService.instance.loadPreferences();
+      expect(initial.masterEnabled, isTrue);
+      expect(initial.soundEnabled, isTrue);
+      expect(initial.vibrationEnabled, isTrue);
+
+      await NotificationService.instance.savePreferences(
+        initial.copyWith(
+          diaryEnabled: false,
+          notesEnabled: false,
+          soundEnabled: false,
+          vibrationEnabled: false,
+        ),
+      );
+
+      final reloaded = await NotificationService.instance.loadPreferences();
+      expect(reloaded.masterEnabled, isTrue);
+      expect(reloaded.expenseEnabled, isTrue);
+      expect(reloaded.workoutEnabled, isTrue);
+      expect(reloaded.diaryEnabled, isFalse);
+      expect(reloaded.notesEnabled, isFalse);
+      expect(reloaded.soundEnabled, isFalse);
+      expect(reloaded.vibrationEnabled, isFalse);
+    });
+
+    testWidgets(
+        'NotificationSettingsPage renders switches, test buttons & troubleshooting',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+
+      await tester.pumpWidget(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<ExpenseRepository>.value(
+              value: _StubExpenseRepo(),
+            ),
+            RepositoryProvider<WorkoutRepository>.value(
+              value: _StubWorkoutRepo(),
+            ),
+            RepositoryProvider<DiaryRepository>.value(
+              value: _StubDiaryRepo(),
+            ),
+            RepositoryProvider<NoteRepository>.value(
+              value: _StubNoteRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: ThemeMode.dark,
+            home: const NotificationSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daily Smart Reminders'), findsOneWidget);
+      expect(find.text('Expense Tracker'), findsOneWidget);
+      expect(find.text('Workout Tracker'), findsOneWidget);
+      expect(find.text('Personal Diary'), findsOneWidget);
+      expect(find.text('Quick Notes'), findsOneWidget);
+      expect(find.text('Notification Sound'), findsOneWidget);
+      expect(find.text('Vibration'), findsOneWidget);
+      expect(find.text('Morning • 9:00 AM'), findsOneWidget);
+      expect(find.text('Noon • 12:00 PM'), findsOneWidget);
+      expect(find.text('Afternoon • 3:00 PM'), findsOneWidget);
+      expect(find.text('Evening • 6:00 PM'), findsOneWidget);
+      expect(find.text('Night • 9:00 PM'), findsOneWidget);
+      expect(find.text('Test Expense'), findsOneWidget);
+      expect(find.text('Test Workout'), findsOneWidget);
+      expect(find.text('Test Diary'), findsOneWidget);
+      expect(find.text('Test Notes'), findsOneWidget);
+      expect(find.text('Device & Battery Troubleshooting'), findsOneWidget);
+    });
+  });
+}

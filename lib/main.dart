@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DATABASE.dart';
+import 'package:track_mate/DIARY/BLOC/diary_bloc.dart';
+import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
+import 'package:track_mate/DIARY/SERVICES/diary_crypto_service.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/CATEGORY_BLOC/category_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
@@ -10,70 +13,116 @@ import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/budget_repository.dar
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/category_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/splash_screen.dart';
+import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
+import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
+import 'package:track_mate/PROFILE/SERVICES/profile_controller.dart';
+import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
+import 'package:track_mate/REMINDERS/REPOSITORIES/reminder_repository.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initDatabase();
+  await NotificationService.instance.initialize();
   final themeController = await ThemeController.load();
-  runApp(MyApp(themeController: themeController));
+  final profileController = await ProfileController.load();
+  runApp(MyApp(
+    themeController: themeController,
+    profileController: profileController,
+  ));
 }
 
 class MyApp extends StatelessWidget {
   final ThemeController? themeController;
+  final ProfileController? profileController;
 
-  const MyApp({super.key, this.themeController});
+  const MyApp({super.key, this.themeController, this.profileController});
 
   @override
   Widget build(BuildContext context) {
     final controller = themeController ?? ThemeController();
-    return ThemeProvider(
-      controller: controller,
-      child: MultiBlocProvider(
+    final profController = profileController ?? ProfileController();
+    return ProfileProvider(
+      controller: profController,
+      child: ThemeProvider(
+        controller: controller,
+      child: MultiRepositoryProvider(
         providers: [
           RepositoryProvider(create: (context) => CategoryRepository()),
-          BlocProvider(
-            create: (context) =>
-                CategoryBloc(context.read<CategoryRepository>()),
-          ),
           RepositoryProvider(create: (context) => ExpenseRepository()),
-          BlocProvider(
-            create: (context) =>
-                ExpenseBloc(context.read<ExpenseRepository>()),
-          ),
           RepositoryProvider(create: (context) => BudgetRepository()),
-          BlocProvider(
-            create: (context) => BudgetBloc(context.read<BudgetRepository>()),
+          RepositoryProvider(create: (context) => WorkoutRepository()),
+          RepositoryProvider(create: (context) => NoteRepository()),
+          RepositoryProvider(create: (context) => ReminderRepository()),
+          RepositoryProvider(create: (context) => DiaryCryptoService()),
+          RepositoryProvider(
+            create: (context) =>
+                DiaryRepository(context.read<DiaryCryptoService>()),
           ),
         ],
-        child: AnimatedBuilder(
-          animation: controller,
-          builder: (context, _) {
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              title: 'Track Mate',
-              theme: AppTheme.light(),
-              darkTheme: AppTheme.dark(),
-              themeMode: controller.themeMode,
-              builder: (context, child) {
-                final brightness = Theme.of(context).brightness;
-                final colors = context.appColors;
-                SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-                  statusBarColor: Colors.transparent,
-                  statusBarIconBrightness: brightness == Brightness.dark
-                      ? Brightness.light
-                      : Brightness.dark,
-                  systemNavigationBarColor: colors.background,
-                  systemNavigationBarIconBrightness:
-                      brightness == Brightness.dark
-                          ? Brightness.light
-                          : Brightness.dark,
-                ));
-                return child ?? const SizedBox.shrink();
-              },
-              home: const SplashScreen(),
-            );
-          },
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (context) =>
+                  CategoryBloc(context.read<CategoryRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  ExpenseBloc(context.read<ExpenseRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  BudgetBloc(context.read<BudgetRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  WorkoutBloc(context.read<WorkoutRepository>()),
+            ),
+            BlocProvider(
+              create: (context) => NoteBloc(context.read<NoteRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  ReminderBloc(context.read<ReminderRepository>()),
+            ),
+            BlocProvider(
+              create: (context) => DiaryBloc(context.read<DiaryRepository>()),
+            ),
+          ],
+          child: AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) {
+              return MaterialApp(
+                navigatorKey: NotificationService.instance.navigatorKey,
+                debugShowCheckedModeBanner: false,
+                title: 'Track Mate',
+                theme: AppTheme.light(),
+                darkTheme: AppTheme.dark(),
+                themeMode: controller.themeMode,
+                builder: (context, child) {
+                  final brightness = Theme.of(context).brightness;
+                  final colors = context.appColors;
+                  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: brightness == Brightness.dark
+                        ? Brightness.light
+                        : Brightness.dark,
+                    systemNavigationBarColor: colors.background,
+                    systemNavigationBarIconBrightness:
+                        brightness == Brightness.dark
+                            ? Brightness.light
+                            : Brightness.dark,
+                  ));
+                  return child ?? const SizedBox.shrink();
+                },
+                home: const SplashScreen(),
+              );
+            },
+          ),
         ),
+      ),
       ),
     );
   }

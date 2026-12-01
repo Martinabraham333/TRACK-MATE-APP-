@@ -73,8 +73,11 @@ class _CustomAlertBoxState extends State<CustomAlertBox> {
           ),
         ],
       ),
-      content: SizedBox(
-        width: width * 0.85,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.dialogWidth(width),
+          maxHeight: height * 0.6,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -116,9 +119,10 @@ class _CustomAlertBoxState extends State<CustomAlertBox> {
                 ),
               ),
             ),
-            SizedBox(
-              height: height * 0.38,
-              child: filtered.isEmpty
+            Flexible(
+              child: SizedBox(
+                height: height * 0.36,
+                child: filtered.isEmpty
                   ? Center(
                       child: Text(
                         "No categories found",
@@ -175,6 +179,7 @@ class _CustomAlertBoxState extends State<CustomAlertBox> {
                         );
                       },
                     ),
+            ),
             ),
           ],
         ),

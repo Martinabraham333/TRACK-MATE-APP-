@@ -81,7 +81,8 @@ class _Home_PageState extends State<Home_Page> {
                   menuOntap: () => Scaffold.of(context).openDrawer(),
                 ),
                 Expanded(
-                  child: BlocBuilder<ExpenseBloc, ExpenseState>(
+                  child: ResponsiveBody(
+                    child: BlocBuilder<ExpenseBloc, ExpenseState>(
                     builder: (context, state) {
                       return state.when(
                         loaded: (
@@ -116,6 +117,7 @@ class _Home_PageState extends State<Home_Page> {
                         ),
                       );
                     },
+                  ),
                   ),
                 ),
               ],
@@ -578,7 +580,7 @@ class _Home_PageState extends State<Home_Page> {
           ),
           const SizedBox(height: 18),
           SizedBox(
-            height: 196,
+            height: (MediaQuery.sizeOf(context).width * 0.45).clamp(165.0, 230.0),
             child: PieChart(
               PieChartData(
                 sections: _getSections(sortedCategoryExpense),

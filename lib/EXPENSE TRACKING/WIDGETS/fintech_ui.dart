@@ -1,6 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
 
+class AppResponsive {
+  static bool isSmallPhone(double width) => width < 360;
+  static bool isTablet(double width) => width >= 600;
+
+  static double horizontalPadding(double width) {
+    if (isTablet(width)) return 24.0;
+    if (isSmallPhone(width)) return 12.0;
+    return 16.0;
+  }
+
+  static double contentMaxWidth(double width) =>
+      isTablet(width) ? 760.0 : double.infinity;
+
+  static double dialogWidth(double width) =>
+      (width * 0.88).clamp(272.0, 440.0);
+}
+
+class ResponsiveBody extends StatelessWidget {
+  final Widget child;
+  const ResponsiveBody({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.contentMaxWidth(width),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 class FintechCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;

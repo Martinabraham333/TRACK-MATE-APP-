@@ -52,6 +52,30 @@ class CustomeAppBar extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (Navigator.canPop(context)) ...[
+                Material(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => Navigator.maybePop(context),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        color: colors.textPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Material(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(14),

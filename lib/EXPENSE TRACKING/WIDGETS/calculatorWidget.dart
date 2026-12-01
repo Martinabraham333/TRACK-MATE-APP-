@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_button.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 
 class CalculatorWidget extends StatefulWidget {
   final Function ontap;
@@ -94,8 +95,10 @@ class _CalculatorWidgetState extends State<CalculatorWidget> {
         side: BorderSide(color: colors.border),
       ),
       contentPadding: const EdgeInsets.all(18),
-      content: SizedBox(
-        width: width * 0.9,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.dialogWidth(width),
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

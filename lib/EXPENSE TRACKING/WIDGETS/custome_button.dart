@@ -119,10 +119,10 @@ class CalButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final colors = context.appColors;
     final bool isOperator = ['+', '-', '*', '/', '<'].contains(title);
-    final double btnSize = (width * 0.14).clamp(48.0, 62.0);
+    final double btnSize = (width * 0.13).clamp(40.0, 58.0);
     return Material(
       color: isOperator
           ? colors.accent.withValues(alpha: 0.16)
@@ -170,7 +170,7 @@ class ClearButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final colors = context.appColors;
     final bool isPrimary = title == 'Enter' || title == '=';
     final bool isClear = title == 'Clear';
@@ -185,8 +185,8 @@ class ClearButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: ontap,
         child: Container(
-          width: (width * 0.21).clamp(72.0, 100.0),
-          height: 50,
+          width: (width * 0.19).clamp(62.0, 96.0),
+          height: 46,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(

@@ -3,6 +3,8 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/expense_model.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
+import 'package:track_mate/NOTIFICATIONS/MODELS/notification_preferences.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
 
 part 'expense_event.dart';
 part 'expense_state.dart';
@@ -24,10 +26,21 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     try {
       final response = await repository.addExpense(
           event.expense, event.date, event.category_id, event.note);
+      await _syncExpenseReminders();
     } catch (e) {
       emit(const ExpenseState.error('Error while inserting expense'));
       print('Error while inserting expense');
     }
+  }
+
+  Future<void> _syncExpenseReminders() async {
+    final todayKey = DateFormat('MMM dd yyyy').format(DateTime.now());
+    final dayExpenses = await repository.fetchExpenseByDate(todayKey);
+    final completed = dayExpenses is List && dayExpenses.isNotEmpty;
+    await NotificationService.instance.syncSingleModule(
+      module: NotificationModule.expense,
+      isCompletedToday: completed,
+    );
   }
 
   _fetchExpense(FetchExpense event, Emitter<ExpenseState> state) async {
@@ -105,6 +118,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     try {
       final response = await repository.updateExpense(
           event.expense_Id, event.expense, event.date, event.category_id, event.note);
+      await _syncExpenseReminders();
     } catch (e) {
       emit(const ExpenseState.error('Error while updating expense'));
       print('Error while inserting expense');
@@ -115,6 +129,7 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     emit(const ExpenseState.loading());
     try {
       final response = await repository.deleteExpense(event.expense_Id);
+      await _syncExpenseReminders();
     } catch (e) {
       emit(const ExpenseState.error('Error while deleting expense'));
       print('Error while deleting expense $e');

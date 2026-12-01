@@ -162,7 +162,8 @@ class _ExpensePageState extends State<ExpensePage> {
                     menuOntap: () => Scaffold.of(context).openDrawer(),
                   ),
                   Expanded(
-                    child: BlocBuilder<ExpenseBloc, ExpenseState>(
+                    child: ResponsiveBody(
+                      child: BlocBuilder<ExpenseBloc, ExpenseState>(
                       builder: (context, state) {
                         return state.when(
                           loaded: (
@@ -193,6 +194,7 @@ class _ExpensePageState extends State<ExpensePage> {
                           ),
                         );
                       },
+                    ),
                     ),
                   ),
                 ],

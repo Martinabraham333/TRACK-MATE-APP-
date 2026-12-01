@@ -114,7 +114,8 @@ class _CreateCategoryState extends State<CreateCategory> {
                   menuOntap: () => Scaffold.of(context).openDrawer(),
                 ),
                 Expanded(
-                  child: BlocListener<CategoryBloc, CategoryState>(
+                  child: ResponsiveBody(
+                    child: BlocListener<CategoryBloc, CategoryState>(
                     listener: (context, state) {
                       if (state is Loaded && state.msg.isNotEmpty) {
                         _categoryController.clear();
@@ -148,6 +149,7 @@ class _CreateCategoryState extends State<CreateCategory> {
                         );
                       },
                     ),
+                  ),
                   ),
                 ),
               ],

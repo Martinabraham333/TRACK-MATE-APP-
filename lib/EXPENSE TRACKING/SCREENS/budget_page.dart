@@ -160,7 +160,8 @@ class _BudgetPageState extends State<BudgetPage> {
                     menuOntap: () => Scaffold.of(context).openDrawer(),
                   ),
                   Expanded(
-                    child: BlocBuilder<BudgetBloc, BudgetState>(
+                    child: ResponsiveBody(
+                      child: BlocBuilder<BudgetBloc, BudgetState>(
                       builder: (context, state) {
                         return state.when(
                           loaded: (msg, BudgetList, monthlyExpense) =>
@@ -186,6 +187,7 @@ class _BudgetPageState extends State<BudgetPage> {
                           ),
                         );
                       },
+                    ),
                     ),
                   ),
                 ],

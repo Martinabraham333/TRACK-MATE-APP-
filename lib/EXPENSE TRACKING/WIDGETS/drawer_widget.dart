@@ -1,4 +1,3 @@
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -13,6 +12,14 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_button.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/month_year_selection.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
+import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
+import 'package:track_mate/NOTIFICATIONS/SCREENS/notification_settings_page.dart';
+import 'package:track_mate/PROFILE/MODELS/profile_model.dart';
+import 'package:track_mate/PROFILE/SCREENS/profile_page.dart';
+import 'package:track_mate/PROFILE/SERVICES/profile_controller.dart';
+import 'package:track_mate/PROFILE/WIDGETS/profile_avatar.dart';
+import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
 
 class DrawerWidget extends StatefulWidget {
   const DrawerWidget({super.key});
@@ -39,6 +46,8 @@ class _DrawerWidgetState extends State<DrawerWidget> {
     final colors = context.appColors;
     final themeController = ThemeProvider.of(context);
     final currentMode = themeController.themeMode;
+    final profile =
+        ProfileProvider.maybeOf(context)?.profile ?? const UserProfile();
 
     return Drawer(
       backgroundColor: colors.surface,
@@ -46,65 +55,68 @@ class _DrawerWidgetState extends State<DrawerWidget> {
         borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
       ),
       child: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: colors.heroGradient,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: colors.border),
-              ),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: FadeInImage(
-                      placeholder: const AssetImage('assets/images/black.jpg'),
-                      image: const AssetImage('assets/images/logo.png'),
-                      width: 48,
-                      height: 48,
-                      fit: BoxFit.cover,
-                      fadeInDuration: const Duration(milliseconds: 600),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AnimatedTextKit(
-                          isRepeatingAnimation: false,
-                          animatedTexts: [
-                            ColorizeAnimatedText(
-                              "Track Mate",
-                              textStyle: const TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
-                              ),
-                              colors: [
-                                colors.textPrimary,
-                                colors.accent,
-                                colors.accentCyan,
-                                colors.textPrimary,
-                              ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                );
+              },
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: colors.heroGradient,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  children: [
+                    ProfileAvatar(profile: profile, size: 48),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
                             ),
-                          ],
-                        ),
-                        Text(
-                          "Smart Personal Finance",
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 12,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            profile.bio.trim().isNotEmpty
+                                ? profile.bio.trim()
+                                : "Track Mate • Tap to edit profile",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Padding(
@@ -178,6 +190,34 @@ class _DrawerWidgetState extends State<DrawerWidget> {
               ),
             ),
             _DrawerActionTile(
+              icon: Icons.person_rounded,
+              iconColor: colors.accentSecondary,
+              title: "Profile",
+              subtitle: "Nickname, avatar & personal details",
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                );
+              },
+            ),
+            _DrawerActionTile(
+              icon: Icons.notifications_active_rounded,
+              iconColor: colors.accent,
+              title: "Notifications & Reminders",
+              subtitle: "Daily smart reminders (9 AM – 9 PM)",
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationSettingsPage(),
+                  ),
+                );
+              },
+            ),
+            _DrawerActionTile(
               icon: Icons.picture_as_pdf_rounded,
               iconColor: colors.accentCyan,
               title: "Expense Report",
@@ -210,22 +250,33 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                   BlocProvider.of<CategoryBloc>(context)
                       .add(const FetchCategory());
                   BlocProvider.of<BudgetBloc>(context)
-                      .add(BudgetEvent.fetchBudget());
+                      .add(const BudgetEvent.fetchBudget());
+                  BlocProvider.of<WorkoutBloc>(context)
+                      .add(const LoadWorkoutsEvent());
+                  BlocProvider.of<NoteBloc>(context)
+                      .add(const LoadNotesEvent());
+                  BlocProvider.of<ReminderBloc>(context)
+                      .add(const LoadRemindersEvent());
                 }
               },
             ),
             const Spacer(),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                "Track Mate • Local Encrypted Storage",
-                style: TextStyle(
-                  color: colors.textMuted,
-                  fontSize: 11,
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          "Track Mate • Local Encrypted Storage",
+                          style: TextStyle(
+                            color: colors.textMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
