@@ -1,12 +1,15 @@
 import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
+import 'package:track_mate/BACKUP/SCREENS/welcome_restore_page.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DASHBOARD/main_dashboard.dart';
 import 'package:track_mate/PROFILE/SCREENS/profile_page.dart';
 import 'package:track_mate/PROFILE/SERVICES/profile_controller.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final bool showRestoreWelcome;
+
+  const SplashScreen({super.key, this.showRestoreWelcome = false});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -24,9 +27,11 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
     final setupDone =
         ProfileProvider.maybeOf(context)?.profile.setupCompleted ?? true;
-    final Widget destination = setupDone
-        ? const MainDashboard()
-        : const ProfilePage(isOnboarding: true);
+    final Widget destination = widget.showRestoreWelcome
+        ? const WelcomeRestorePage()
+        : (setupDone
+            ? const MainDashboard()
+            : const ProfilePage(isOnboarding: true));
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(

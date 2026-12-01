@@ -73,12 +73,13 @@ class _CustomAlertBoxState extends State<CustomAlertBox> {
           ),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: AppResponsive.dialogWidth(width),
-          maxHeight: height * 0.6,
-        ),
-        child: Column(
+      content: SizedBox(
+        width: AppResponsive.dialogWidth(width),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: height * 0.6,
+          ),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -182,6 +183,7 @@ class _CustomAlertBoxState extends State<CustomAlertBox> {
             ),
             ),
           ],
+        ),
         ),
       ),
       actions: [

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:track_mate/BACKUP/SERVICES/backup_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SCREENS/diary_page.dart';
@@ -59,6 +60,7 @@ class _MainDashboardState extends State<MainDashboard>
     if (state == AppLifecycleState.resumed) {
       _refreshSummaries();
       _syncReminders();
+      BackupService.instance.maybeRunAutoBackup();
     }
   }
 

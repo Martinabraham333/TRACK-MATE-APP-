@@ -1,6 +1,16 @@
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 late Database db;
+
+Future<bool> checkDatabaseExists() async {
+  try {
+    final dbPath = p.join(await getDatabasesPath(), 'trackmate.db');
+    return await databaseExists(dbPath);
+  } catch (_) {
+    return false;
+  }
+}
 
 initDatabase() async {
   try {

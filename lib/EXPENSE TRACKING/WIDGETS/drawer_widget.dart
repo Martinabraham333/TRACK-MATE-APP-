@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:track_mate/BACKUP/SCREENS/backup_restore_page.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
@@ -213,6 +214,21 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => const NotificationSettingsPage(),
+                  ),
+                );
+              },
+            ),
+            _DrawerActionTile(
+              icon: Icons.backup_rounded,
+              iconColor: colors.accentCyan,
+              title: "Backup & Restore",
+              subtitle: "Google Drive & local JSON backup",
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const BackupRestorePage(),
                   ),
                 );
               },

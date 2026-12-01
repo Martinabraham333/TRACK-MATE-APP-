@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:track_mate/BACKUP/SERVICES/backup_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/BLOC/diary_bloc.dart';
@@ -24,21 +25,31 @@ import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.da
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final dbExisted = await checkDatabaseExists();
   await initDatabase();
   await NotificationService.instance.initialize();
+  final welcomeCompleted =
+      await BackupService.instance.isWelcomeRestoreCompleted();
   final themeController = await ThemeController.load();
   final profileController = await ProfileController.load();
   runApp(MyApp(
     themeController: themeController,
     profileController: profileController,
+    showRestoreWelcome: !dbExisted && !welcomeCompleted,
   ));
 }
 
 class MyApp extends StatelessWidget {
   final ThemeController? themeController;
   final ProfileController? profileController;
+  final bool showRestoreWelcome;
 
-  const MyApp({super.key, this.themeController, this.profileController});
+  const MyApp({
+    super.key,
+    this.themeController,
+    this.profileController,
+    this.showRestoreWelcome = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +128,7 @@ class MyApp extends StatelessWidget {
                   ));
                   return child ?? const SizedBox.shrink();
                 },
-                home: const SplashScreen(),
+                home: SplashScreen(showRestoreWelcome: showRestoreWelcome),
               );
             },
           ),

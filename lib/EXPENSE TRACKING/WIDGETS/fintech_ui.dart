@@ -275,8 +275,9 @@ class EmptyStateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: FintechCard(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           child: Column(
