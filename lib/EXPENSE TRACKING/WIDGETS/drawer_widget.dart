@@ -222,7 +222,7 @@ class _DrawerWidgetState extends State<DrawerWidget> {
               icon: Icons.backup_rounded,
               iconColor: colors.accentCyan,
               title: "Backup & Restore",
-              subtitle: "Google Drive & local JSON backup",
+              subtitle: "Phone storage & auto-backup (.tmbk)",
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(

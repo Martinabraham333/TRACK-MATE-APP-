@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:track_mate/BACKUP/SERVICES/backup_service.dart';
+import 'package:track_mate/BACKUP/SERVICES/backup_preferences_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/BLOC/diary_bloc.dart';
@@ -28,8 +28,8 @@ void main() async {
   final dbExisted = await checkDatabaseExists();
   await initDatabase();
   await NotificationService.instance.initialize();
-  final welcomeCompleted =
-      await BackupService.instance.isWelcomeRestoreCompleted();
+  final backupPrefs = await BackupPreferencesService.instance.load();
+  final welcomeCompleted = backupPrefs.restorePromptHandled;
   final themeController = await ThemeController.load();
   final profileController = await ProfileController.load();
   runApp(MyApp(

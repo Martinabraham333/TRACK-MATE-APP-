@@ -24,9 +24,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   _addExpense(AddExpense event, Emitter<ExpenseState> state) async {
     emit(const ExpenseState.loading());
     try {
-      final response = await repository.addExpense(
+      await repository.addExpense(
           event.expense, event.date, event.category_id, event.note);
       await _syncExpenseReminders();
+      await _emitRefreshedMonthState(state);
     } catch (e) {
       emit(const ExpenseState.error('Error while inserting expense'));
       print('Error while inserting expense');
@@ -116,9 +117,10 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   _updateExpense(UpdateExpense event, Emitter<ExpenseState> state) async {
     emit(const ExpenseState.loading());
     try {
-      final response = await repository.updateExpense(
+      await repository.updateExpense(
           event.expense_Id, event.expense, event.date, event.category_id, event.note);
       await _syncExpenseReminders();
+      await _emitRefreshedMonthState(state);
     } catch (e) {
       emit(const ExpenseState.error('Error while updating expense'));
       print('Error while inserting expense');
@@ -128,12 +130,67 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
   _deleteExpense(DeleteExpense event, Emitter<ExpenseState> state) async {
     emit(const ExpenseState.loading());
     try {
-      final response = await repository.deleteExpense(event.expense_Id);
+      await repository.deleteExpense(event.expense_Id);
       await _syncExpenseReminders();
+      await _emitRefreshedMonthState(state);
     } catch (e) {
       emit(const ExpenseState.error('Error while deleting expense'));
       print('Error while deleting expense $e');
     }
+  }
+
+  Future<void> _emitRefreshedMonthState(Emitter<ExpenseState> emit) async {
+    final now = DateTime.now();
+    final month = DateFormat('MMM').format(now);
+    final year = DateFormat('yyyy').format(now);
+    final today = DateFormat('MMM dd yyyy').format(now);
+
+    final expensedata = await repository.fetchExpense();
+    if (expensedata.isEmpty) {
+      emit(ExpenseState.loaded('', [], '', 0.0, [], 0.0, 0.0, [], false));
+      return;
+    }
+
+    final double monthExpense =
+        (await repository.monthlyExpense(month, year) as num).toDouble();
+    final double dayExpense =
+        (await repository.dayExpense(today) as num).toDouble();
+    final List categoryExpense = await calculatingTotalExpensInMonth(
+        expensedata, monthExpense, month, year);
+    final double averageExpense = await calculatingAverageExpense(
+      expensedata,
+      monthExpense,
+      month,
+      year,
+    );
+    final double predictedExpense = await calculatingPredictedExpense(
+      expensedata,
+      monthExpense,
+      month,
+      year,
+    );
+    final List eachDayTotalExpenseList =
+        await calculatingEachDayExpense(expensedata);
+    List expensedataModified =
+        await modifyingExpenseList(expensedata, eachDayTotalExpenseList);
+    expensedataModified = expensedataModified.where((item) {
+      final d = item['DATE'].toString();
+      return d.length >= 11 &&
+          d.substring(0, 3) == month &&
+          d.substring(7, 11) == year;
+    }).toList();
+
+    emit(ExpenseState.loaded(
+      '',
+      expensedataModified,
+      monthExpense,
+      dayExpense,
+      categoryExpense,
+      averageExpense,
+      predictedExpense,
+      eachDayTotalExpenseList,
+      false,
+    ));
   }
 
   _filterExpense(FilterExpense event, Emitter<ExpenseState> state) async {

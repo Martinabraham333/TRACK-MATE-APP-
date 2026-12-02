@@ -1,4 +1,4 @@
-import 'package:intl/intl.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/expense_model.dart';
 
@@ -8,6 +8,7 @@ class ExpenseRepository {
         'INSERT INTO EXPENSE (AMOUNT,DATE,CATEG_ID,NOTE) VALUES (?,?,?,?)',
         [AMOUNT, DATE, CATEG_ID, NOTE]);
     print("Response After Inserting Expense : $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   fetchExpense() async {
@@ -48,6 +49,7 @@ final resp = await db.rawQuery(
       [expenseId],
     );
     print("Response After Deleting Expense: $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   updateExpense(EXPENSE_ID, AMOUNT, DATE, CATEG_ID, [NOTE = '']) async {
@@ -56,6 +58,7 @@ final resp = await db.rawQuery(
       [AMOUNT, DATE, CATEG_ID, NOTE, EXPENSE_ID],
     );
     print("Response After Updating Expense: $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   monthlyExpense(Month,Year) async {

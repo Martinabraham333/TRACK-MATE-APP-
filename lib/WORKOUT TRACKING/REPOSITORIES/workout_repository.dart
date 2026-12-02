@@ -1,3 +1,4 @@
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
 
@@ -8,13 +9,15 @@ class WorkoutRepository {
     required String type,
     int? targetDuration,
   }) async {
-    return await db.insert('WORKOUT', {
+    final id = await db.insert('WORKOUT', {
       'NAME': name.trim(),
       'DESCRIPTION': description.trim(),
       'TYPE': type.trim(),
       'TARGET_DURATION': targetDuration,
       'CREATED_AT': DateTime.now().toIso8601String(),
     });
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    return id;
   }
 
   Future<List<WorkoutModel>> fetchWorkouts() async {
@@ -40,10 +43,12 @@ class WorkoutRepository {
       where: 'WORKOUT_ID = ?',
       whereArgs: [id],
     );
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> deleteWorkout(int id) async {
     await db.delete('WORKOUT', where: 'WORKOUT_ID = ?', whereArgs: [id]);
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<int> logWorkoutSession({
@@ -53,7 +58,7 @@ class WorkoutRepository {
     required int sessionsCount,
     String notes = '',
   }) async {
-    return await db.insert('WORKOUT_LOG', {
+    final id = await db.insert('WORKOUT_LOG', {
       'WORKOUT_ID': workoutId,
       'DATE': date,
       'COMPLETED_AT': DateTime.now().toIso8601String(),
@@ -61,6 +66,8 @@ class WorkoutRepository {
       'SESSIONS_COUNT': sessionsCount,
       'NOTES': notes.trim(),
     });
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    return id;
   }
 
   Future<void> updateWorkoutLog({
@@ -79,10 +86,12 @@ class WorkoutRepository {
       where: 'LOG_ID = ?',
       whereArgs: [logId],
     );
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> deleteWorkoutLog(int logId) async {
     await db.delete('WORKOUT_LOG', where: 'LOG_ID = ?', whereArgs: [logId]);
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<List<WorkoutLogModel>> fetchAllLogs() async {

@@ -1,5 +1,6 @@
 package com.example.track_mate
 
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import io.flutter.embedding.android.FlutterActivity
@@ -9,9 +10,17 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val channelName = "com.example.track_mate/sound_preview"
     private var previewPlayer: MediaPlayer? = null
+    private lateinit var localBackupHelper: LocalBackupStorageHelper
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        localBackupHelper = LocalBackupStorageHelper(this)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LocalBackupStorageHelper.CHANNEL_NAME
+        ).setMethodCallHandler { call, result ->
+            localBackupHelper.handleMethodCall(call, result)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -80,6 +89,15 @@ class MainActivity : FlutterActivity() {
             current.release()
         } catch (_: Exception) {
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (::localBackupHelper.isInitialized &&
+            localBackupHelper.onActivityResult(requestCode, resultCode, data)
+        ) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/BACKUP/MODELS/backup_models.dart';
-import 'package:track_mate/BACKUP/SERVICES/backup_bloc_refresher.dart';
-import 'package:track_mate/BACKUP/SERVICES/backup_service.dart';
+import 'package:track_mate/BACKUP/SERVICES/backup_bloc_reloader.dart';
+import 'package:track_mate/BACKUP/SERVICES/backup_preferences_service.dart';
+import 'package:track_mate/BACKUP/SERVICES/database_backup_manager.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_alert_box.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_button.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
 
@@ -16,241 +19,146 @@ class BackupRestorePage extends StatefulWidget {
 }
 
 class _BackupRestorePageState extends State<BackupRestorePage> {
-  BackupSettings _settings = const BackupSettings();
+  BackupPreferences _prefs = const BackupPreferences();
   bool _loading = true;
   bool _busy = false;
-  String? _busyMessage;
+  String _busyLabel = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadPrefs();
   }
 
-  Future<void> _load() async {
-    final loaded = await BackupService.instance.loadSettings();
+  Future<void> _loadPrefs() async {
+    final loaded = await BackupPreferencesService.instance.load();
     if (!mounted) return;
     setState(() {
-      _settings = loaded;
+      _prefs = loaded;
       _loading = false;
     });
   }
 
-  Future<void> _runBusy(String message, Future<void> Function() action) async {
+  String _formatLastBackup() {
+    final raw = _prefs.lastBackupAt;
+    if (raw == null || raw.isEmpty) return 'No backups yet';
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return raw;
+    final formatted = DateFormat('MMM dd, yyyy • hh:mm a').format(dt);
+    final src = _prefs.lastBackupSource;
+    return src != null ? '$formatted ($src)' : formatted;
+  }
+
+  Future<void> _runBusy(String label, Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _busyMessage = message;
+      _busyLabel = label;
     });
     try {
       await action();
+    } on BackupException catch (e) {
+      if (mounted) alertBoxMessage(context, e.message);
+    } catch (e) {
+      if (mounted) alertBoxMessage(context, 'Operation failed: $e');
     } finally {
-      await _load();
       if (mounted) {
         setState(() {
           _busy = false;
-          _busyMessage = null;
+          _busyLabel = '';
         });
       }
+      await _loadPrefs();
     }
   }
 
-  Future<bool> _confirmRestore(
-    BackupPayload payload, {
-    required String sourceLabel,
-    DateTime? modifiedTime,
-  }) async {
-    final when = DateFormat('MMM dd, yyyy • hh:mm a')
-        .format(modifiedTime ?? payload.exportedAt);
-    final summary =
-        'Restore from $sourceLabel ($when)?\n\n'
-        'This backup contains ${payload.expenseCount} expenses, '
-        '${payload.budgetCount} budgets, ${payload.workoutCount} workouts, '
-        '${payload.diaryCount} diary entries, ${payload.noteCount} notes, and '
-        '${payload.reminderCount} reminders.\n\n'
-        'Restoring will replace your current local data. This cannot be undone.';
-    final confirmed = await yes_or_no_alert(
-      context,
-      'Confirm Restore',
-      summary,
-    );
-    return confirmed == true;
+  Future<void> _toggleAutoLocalBackup(bool value) async {
+    await LocalAutoBackupService.instance.setEnabled(value);
+    await _loadPrefs();
   }
 
-  Future<void> _connectGoogle() async {
-    await _runBusy('Connecting Google account...', () async {
-      try {
-        await BackupService.instance.connectGoogleAccount();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Google account connected')),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        alertBoxMessage(
-          context,
-          'Could not connect Google account. Ensure Google Play Services and OAuth configuration are available.\n\nDetails: $e',
-        );
-      }
+  Future<void> _pickLocalBackupFolder() async {
+    await _runBusy('Selecting backup folder...', () async {
+      final selected = await LocalAutoBackupService.instance.pickBackupFolder();
+      if (!selected || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Automatic local backup folder updated'),
+        ),
+      );
     });
   }
 
-  Future<void> _disconnectGoogle() async {
-    final confirm = await yes_or_no_alert(
-      context,
-      'Disconnect Google Account',
-      'Disconnecting your Google account will also turn off automatic backups. Your local data will remain untouched.',
-    );
-    if (confirm != true) return;
-    await _runBusy('Disconnecting Google account...', () async {
-      await BackupService.instance.disconnectGoogleAccount();
+  Future<void> _syncAutoLocalNow() async {
+    await _runBusy('Updating local backup...', () async {
+      final ok =
+          await LocalAutoBackupService.instance.runBackupIfNeeded(force: true);
+      if (!mounted) return;
+      if (!ok) {
+        final err = LocalAutoBackupService.instance.lastErrorNotifier.value;
+        if (err != null) throw BackupException(err);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Local auto-backup is up to date')),
+      );
+    });
+  }
+
+  Future<void> _exportToPhone() async {
+    await _runBusy('Exporting portable backup...', () async {
+      final saved = await DatabaseBackupManager.instance.exportToPhoneStorage();
+      if (!saved || !mounted) return;
+      await BackupPreferencesService.instance.markLastBackup('Phone Storage');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Google account disconnected')),
+        const SnackBar(content: Text('Backup exported to phone storage')),
       );
     });
   }
 
-  Future<void> _toggleAutoBackup(bool enabled) async {
-    if (enabled && !_settings.googleConnected) {
-      alertBoxMessage(
-        context,
-        'Connect your Google account first if you want to enable automatic backups.',
-      );
-      return;
-    }
-    final updated = _settings.copyWith(autoBackupEnabled: enabled);
-    setState(() => _settings = updated);
-    await BackupService.instance.saveSettings(updated);
-  }
-
-  Future<void> _backupNow() async {
-    if (!_settings.googleConnected) {
-      alertBoxMessage(
-        context,
-        'Connect your Google account first, or use Export Local Backup below.',
-      );
-      return;
-    }
-    await _runBusy('Uploading backup to Google Drive...', () async {
-      try {
-        await BackupService.instance.backupNowToGoogleDrive(interactive: true);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Backup uploaded to Google Drive')),
+  Future<void> _restoreFromPhone() async {
+    await _runBusy('Validating selected backup...', () async {
+      final result = await DatabaseBackupManager.instance
+          .pickAndValidateFromPhoneStorage();
+      if (result == null) return; // User cancelled picker
+      if (!result.isValid || result.dbBytes == null) {
+        throw BackupException(
+          result.errorMessage ?? 'Selected file is not a valid backup.',
         );
-      } catch (e) {
-        if (!mounted) return;
-        alertBoxMessage(context, 'Google Drive backup failed: $e');
       }
-    });
-  }
+      if (!mounted) return;
 
-  Future<void> _restoreFromGoogleDrive() async {
-    if (!_settings.googleConnected) {
-      alertBoxMessage(
+      final count = result.metadata?.totalRecords ?? 0;
+      final confirm = await yes_or_no_alert(
         context,
-        'Connect your Google account first to restore from Google Drive.',
+        'Restore from Phone Storage',
+        'Validated backup ($count records). Restoring will overwrite your current database after creating a temporary safety backup. Continue?',
       );
-      return;
-    }
-    await _runBusy('Checking Google Drive backup...', () async {
-      try {
-        final info = await BackupService.instance.fetchGoogleDriveBackup(
-          interactive: true,
-        );
-        if (!mounted) return;
-        if (info == null) {
-          alertBoxMessage(
-            context,
-            'No Track Mate backup was found in your Google Drive.',
-          );
-          return;
-        }
-        final ok = await _confirmRestore(
-          info.payload,
-          sourceLabel: 'Google Drive',
-          modifiedTime: info.modifiedTime,
-        );
-        if (!ok || !mounted) return;
+      if (confirm != true || !mounted) return;
 
-        await BackupService.instance.restoreDatabasePayload(info.payload);
-        if (!mounted) return;
-        await refreshAllDataAfterRestore(context);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Data restored successfully from Google Drive'),
+      await DatabaseBackupManager.instance
+          .restoreFromValidationResult(result);
+      if (!mounted) return;
+      await reloadAllAppBlocs(context);
+      if (!mounted) return;
+      final hasDiaryRecovery = result.diaryRecoveryJson != null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            hasDiaryRecovery
+                ? 'All app data restored! Enter your Diary passcode in Personal Diary to unlock entries.'
+                : 'All app data restored successfully from phone storage',
           ),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        alertBoxMessage(context, 'Google Drive restore failed: $e');
-      }
+        ),
+      );
     });
-  }
-
-  Future<void> _exportLocal() async {
-    await _runBusy('Exporting local backup...', () async {
-      try {
-        final savedPath = await BackupService.instance.exportLocalBackup();
-        if (!mounted) return;
-        if (savedPath == null) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Local backup exported successfully')),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        alertBoxMessage(context, 'Failed to export local backup: $e');
-      }
-    });
-  }
-
-  Future<void> _importLocal() async {
-    await _runBusy('Reading backup file...', () async {
-      try {
-        final payload = await BackupService.instance.pickLocalBackup();
-        if (!mounted || payload == null) return;
-
-        final ok = await _confirmRestore(
-          payload,
-          sourceLabel: 'Local Backup',
-        );
-        if (!ok || !mounted) return;
-
-        await BackupService.instance.restoreDatabasePayload(payload);
-        if (!mounted) return;
-        await refreshAllDataAfterRestore(context);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Data restored successfully from local backup'),
-          ),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        alertBoxMessage(context, 'Could not import backup file: $e');
-      }
-    });
-  }
-
-  String _formatLastBackup() {
-    final dt = _settings.lastBackupAt;
-    if (dt == null) return 'No successful backup yet';
-    final formatted = DateFormat('MMM dd, yyyy • hh:mm a').format(dt);
-    final source = switch (_settings.lastBackupSource) {
-      'google_drive' => 'Google Drive',
-      'local' => 'Local File',
-      _ => 'Backup',
-    };
-    return '$formatted ($source)';
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final width = MediaQuery.sizeOf(context).width;
-    final horizontalPad = AppResponsive.horizontalPadding(width);
+    final hPad = AppResponsive.horizontalPadding(width);
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -259,7 +167,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _busy ? null : () => Navigator.pop(context),
           icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
         ),
         title: Text(
@@ -273,16 +181,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       ),
       body: _loading
           ? Center(child: CircularProgressIndicator(color: colors.accent))
-          : Stack(
-              children: [
-                ResponsiveBody(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPad,
-                      8,
-                      horizontalPad,
-                      28,
-                    ),
+          : ResponsiveBody(
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -299,12 +202,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                   borderRadius: BorderRadius.circular(13),
                                 ),
                                 child: Icon(
-                                  Icons.cloud_done_rounded,
+                                  Icons.backup_rounded,
                                   color: colors.accent,
                                   size: 22,
                                 ),
                               ),
-                              const SizedBox(width: 14),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,17 +215,18 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                     Text(
                                       'Last Successful Backup',
                                       style: TextStyle(
-                                        color: colors.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
+                                        color: colors.textSecondary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(height: 2),
                                     Text(
                                       _formatLastBackup(),
                                       style: TextStyle(
-                                        color: colors.textSecondary,
-                                        fontSize: 12.5,
+                                        color: colors.textPrimary,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ],
@@ -333,7 +237,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Google Drive (Optional)',
+                          'Automatic Local Backup',
                           style: TextStyle(
                             color: colors.textPrimary,
                             fontSize: 16,
@@ -342,135 +246,103 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         ),
                         const SizedBox(height: 10),
                         FintechCard(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      color: (_settings.googleConnected
-                                              ? colors.accent
-                                              : colors.textSecondary)
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(11),
-                                    ),
-                                    child: Icon(
-                                      Icons.account_circle_rounded,
-                                      color: _settings.googleConnected
-                                          ? colors.accent
-                                          : colors.textSecondary,
-                                      size: 21,
+                              Material(
+                                type: MaterialType.transparency,
+                                child: SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: _prefs.autoLocalBackupEnabled,
+                                  activeTrackColor: colors.accent,
+                                  title: Text(
+                                    'Auto-Backup on Database Changes',
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _settings.googleConnected
-                                              ? (_settings.googleDisplayName ??
-                                                  'Connected')
-                                              : 'Google Account Not Connected',
-                                          style: TextStyle(
-                                            color: colors.textPrimary,
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          _settings.googleConnected
-                                              ? (_settings.googleEmail ??
-                                                  'Connected to Drive app data')
-                                              : 'Optional: Connect only if you want cloud backups',
-                                          style: TextStyle(
-                                            color: colors.textSecondary,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
+                                  subtitle: Text(
+                                    'Automatically updates ${LocalAutoBackupService.latestBackupFileName} outside private app storage after edits.',
+                                    style: TextStyle(
+                                      color: colors.textSecondary,
+                                      fontSize: 12,
                                     ),
                                   ),
-                                  TextButton(
-                                    onPressed: _settings.googleConnected
-                                        ? _disconnectGoogle
-                                        : _connectGoogle,
+                                  onChanged:
+                                      _busy ? null : _toggleAutoLocalBackup,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Divider(color: colors.border, height: 1),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Destination Folder',
+                                style: TextStyle(
+                                  color: colors.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _prefs.localBackupFolderLabel ??
+                                    'Downloads/TrackMate (Default on Android 10+)',
+                                style: TextStyle(
+                                  color: colors.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              ValueListenableBuilder<String?>(
+                                valueListenable: LocalAutoBackupService
+                                    .instance.lastErrorNotifier,
+                                builder: (context, err, _) {
+                                  if (err == null || err.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 10),
                                     child: Text(
-                                      _settings.googleConnected
-                                          ? 'Disconnect'
-                                          : 'Connect',
+                                      err,
                                       style: TextStyle(
-                                        color: _settings.googleConnected
-                                            ? colors.danger
-                                            : colors.accent,
-                                        fontWeight: FontWeight.w700,
+                                        color: colors.danger,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  );
+                                },
                               ),
-                              Divider(color: colors.border, height: 22),
+                              const SizedBox(height: 12),
                               Row(
                                 children: [
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Automatic Backup',
-                                          style: TextStyle(
-                                            color: colors.textPrimary,
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'OFF by default. Only backs up when enabled and connected.',
-                                          style: TextStyle(
-                                            color: colors.textSecondary,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Switch.adaptive(
-                                    value: _settings.autoBackupEnabled,
-                                    activeTrackColor: colors.accent,
-                                    onChanged: _toggleAutoBackup,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _settings.googleConnected
-                                          ? _backupNow
-                                          : null,
-                                      icon: const Icon(
-                                        Icons.backup_rounded,
-                                        size: 18,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : _pickLocalBackupFolder,
+                                      icon: Icon(
+                                        Icons.create_new_folder_rounded,
+                                        color: colors.accentCyan,
                                       ),
-                                      label: const Text('Backup Now'),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: colors.accent,
-                                        foregroundColor: colors.surface,
+                                      label: Text(
+                                        'Select Folder',
+                                        style: TextStyle(
+                                          color: colors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 12,
                                         ),
+                                        side: BorderSide(color: colors.border),
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(14),
                                         ),
                                       ),
                                     ),
@@ -478,23 +350,29 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: OutlinedButton.icon(
-                                      onPressed: _settings.googleConnected
-                                          ? _restoreFromGoogleDrive
-                                          : null,
-                                      icon: const Icon(
-                                        Icons.cloud_download_rounded,
-                                        size: 18,
+                                      onPressed:
+                                          (_busy || !_prefs.autoLocalBackupEnabled)
+                                              ? null
+                                              : _syncAutoLocalNow,
+                                      icon: Icon(
+                                        Icons.sync_rounded,
+                                        color: colors.accent,
                                       ),
-                                      label: const Text('Restore'),
+                                      label: Text(
+                                        'Update Now',
+                                        style: TextStyle(
+                                          color: colors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                       style: OutlinedButton.styleFrom(
-                                        foregroundColor: colors.textPrimary,
-                                        side: BorderSide(color: colors.border),
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 12,
                                         ),
+                                        side: BorderSide(color: colors.border),
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(14),
                                         ),
                                       ),
                                     ),
@@ -506,7 +384,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Local Backup',
+                          'Phone Storage Backup',
                           style: TextStyle(
                             color: colors.textPrimary,
                             fontSize: 16,
@@ -515,12 +393,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                         ),
                         const SizedBox(height: 10),
                         FintechCard(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Export all expenses, budgets, workouts, diary entries, notes, and reminders to a local JSON file, or import a saved backup.',
+                                'Export a portable .tmbk backup containing your complete SQLite database and metadata, or restore from an existing file.',
                                 style: TextStyle(
                                   color: colors.textSecondary,
                                   fontSize: 12.5,
@@ -528,52 +406,37 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _exportLocal,
-                                      icon: const Icon(
-                                        Icons.upload_file_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Export Local'),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: colors.accentCyan,
-                                        foregroundColor: colors.surface,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                      ),
+                              CustomButton(
+                                title: 'Export to Phone Storage',
+                                width: double.infinity,
+                                ontap: _busy ? () {} : _exportToPhone,
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: _busy ? null : _restoreFromPhone,
+                                  icon: Icon(
+                                    Icons.folder_open_rounded,
+                                    color: colors.warning,
+                                  ),
+                                  label: Text(
+                                    'Restore from Phone Storage',
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: _importLocal,
-                                      icon: const Icon(
-                                        Icons.file_open_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Import Local'),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: colors.textPrimary,
-                                        side: BorderSide(color: colors.border),
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                      ),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
+                                    side: BorderSide(color: colors.border),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
@@ -581,35 +444,33 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                       ],
                     ),
                   ),
-                ),
-                if (_busy)
-                  Container(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    child: Center(
-                      child: FintechCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 20,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(color: colors.accent),
-                            const SizedBox(height: 14),
-                            Text(
-                              _busyMessage ?? 'Please wait...',
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                  if (_busy)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      child: Center(
+                        child: FintechCard(
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(color: colors.accent),
+                              const SizedBox(height: 14),
+                              Text(
+                                _busyLabel,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: colors.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
     );
   }

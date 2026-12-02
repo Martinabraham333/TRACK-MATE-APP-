@@ -219,161 +219,210 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
         ],
       ),
-      body: ResponsiveBody(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FintechCard(
-                gradient: colors.heroGradient,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Stack(
-                      alignment: Alignment.bottomRight,
-                      children: [
-                        ProfileAvatar(
-                          profile: _previewProfile,
-                          size: 86,
-                          onTap: _showPhotoOptions,
-                        ),
-                        Material(
-                          color: colors.accent,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
+      body: SafeArea(
+        child: ResponsiveBody(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FintechCard(
+                  gradient: colors.heroGradient,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 22,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          ProfileAvatar(
+                            profile: _previewProfile,
+                            size: AppResponsive.isSmallPhone(width) ? 80 : 92,
                             onTap: _showPhotoOptions,
-                            child: Padding(
-                              padding: const EdgeInsets.all(7),
-                              child: Icon(
-                                Icons.camera_alt_rounded,
-                                size: 15,
-                                color: colors.onAccent,
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Material(
+                              color: colors.accent,
+                              shape: CircleBorder(
+                                side: BorderSide(
+                                  color: colors.surface,
+                                  width: 2.5,
+                                ),
+                              ),
+                              elevation: 2,
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: _showPhotoOptions,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(7),
+                                  child: Icon(
+                                    Icons.camera_alt_rounded,
+                                    size: 15,
+                                    color: colors.onAccent,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        _previewProfile.displayName,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _previewProfile.displayName,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.isOnboarding
-                          ? 'Personalize your Track Mate experience (optional)'
-                          : 'Tap your avatar to update your profile photo',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12.5,
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.isOnboarding
+                            ? 'Personalize your Track Mate experience (optional)'
+                            : 'Tap your avatar to update your profile photo',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Avatar Style',
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              FintechCard(
-                padding: const EdgeInsets.all(12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: kAvatarPresets.map((preset) {
-                    final selected = _avatarPreset == preset.key;
-                    return ChoiceChip(
-                      avatar: Icon(preset.icon, size: 16, color: preset.color),
-                      label: Text(preset.label),
-                      selected: selected,
-                      selectedColor: preset.color.withValues(alpha: 0.16),
-                      backgroundColor: colors.surfaceElevated,
-                      labelStyle: TextStyle(
-                        color: selected ? preset.color : colors.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        fontSize: 12.5,
-                      ),
-                      side: BorderSide(
-                        color: selected ? preset.color : colors.border,
-                      ),
-                      onSelected: (_) => setState(() {
-                        _avatarPreset = preset.key;
-                      }),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FintechCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ProfileField(
-                      label: 'Nickname (Optional)',
-                      hint: 'e.g., Alex',
-                      controller: _nicknameController,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    Divider(color: colors.border),
-                    const SizedBox(height: 6),
-                    _ProfileField(
-                      label: 'Full Name (Optional)',
-                      hint: 'e.g., Alex Morgan',
-                      controller: _fullNameController,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    Divider(color: colors.border),
-                    const SizedBox(height: 6),
-                    _ProfileField(
-                      label: 'Personal Goal / Bio (Optional)',
-                      hint: 'e.g., Track daily spending & stay consistent',
-                      controller: _bioController,
-                      maxLines: 3,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
-              CustomButton(
-                title: widget.isOnboarding
-                    ? 'Continue to Dashboard'
-                    : 'Save Profile',
-                width: double.infinity,
-                ontap: _saveAndContinue,
-              ),
-              if (widget.isOnboarding) ...[
-                const SizedBox(height: 10),
-                Center(
-                  child: TextButton(
-                    onPressed: _skipOnboarding,
-                    child: Text(
-                      'Skip for now',
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    'Avatar Style',
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                FintechCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    alignment: WrapAlignment.start,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: kAvatarPresets.map((preset) {
+                      final selected = _avatarPreset == preset.key;
+                      return ChoiceChip(
+                        showCheckmark: false,
+                        avatar: Icon(preset.icon, size: 16, color: preset.color),
+                        label: Text(preset.label),
+                        selected: selected,
+                        selectedColor: preset.color.withValues(alpha: 0.16),
+                        backgroundColor: colors.surfaceElevated,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        labelStyle: TextStyle(
+                          color: selected ? preset.color : colors.textSecondary,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          fontSize: 12.5,
+                        ),
+                        side: BorderSide(
+                          color: selected ? preset.color : colors.border,
+                        ),
+                        onSelected: (_) => setState(() {
+                          _avatarPreset = preset.key;
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    'Profile Details',
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FintechCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ProfileField(
+                        label: 'Nickname (Optional)',
+                        hint: 'e.g., Alex',
+                        icon: Icons.badge_outlined,
+                        controller: _nicknameController,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      Divider(color: colors.border, height: 22),
+                      _ProfileField(
+                        label: 'Full Name (Optional)',
+                        hint: 'e.g., Alex Morgan',
+                        icon: Icons.person_outline_rounded,
+                        controller: _fullNameController,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      Divider(color: colors.border, height: 22),
+                      _ProfileField(
+                        label: 'Personal Goal / Bio (Optional)',
+                        hint: 'e.g., Track daily spending & stay consistent',
+                        icon: Icons.flag_outlined,
+                        controller: _bioController,
+                        maxLines: 3,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                CustomButton(
+                  title: widget.isOnboarding
+                      ? 'Continue to Dashboard'
+                      : 'Save Profile',
+                  width: double.infinity,
+                  ontap: _saveAndContinue,
+                ),
+                if (widget.isOnboarding) ...[
+                  const SizedBox(height: 10),
+                  Center(
+                    child: TextButton(
+                      onPressed: _skipOnboarding,
+                      child: Text(
+                        'Skip for now',
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -384,6 +433,7 @@ class _ProfilePageState extends State<ProfilePage> {
 class _ProfileField extends StatelessWidget {
   final String label;
   final String hint;
+  final IconData icon;
   final TextEditingController controller;
   final int maxLines;
   final ValueChanged<String>? onChanged;
@@ -391,6 +441,7 @@ class _ProfileField extends StatelessWidget {
   const _ProfileField({
     required this.label,
     required this.hint,
+    required this.icon,
     required this.controller,
     this.maxLines = 1,
     this.onChanged,
@@ -402,27 +453,41 @@ class _ProfileField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: colors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+        Row(
+          children: [
+            Icon(icon, size: 15, color: colors.accent),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 4),
         TextField(
           controller: controller,
+          minLines: 1,
           maxLines: maxLines,
           onChanged: onChanged,
           style: TextStyle(
             color: colors.textPrimary,
             fontSize: 15,
             fontWeight: FontWeight.w600,
+            height: 1.35,
           ),
           cursorColor: colors.accent,
           decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 6),
             hintText: hint,
-            hintStyle: TextStyle(color: colors.textMuted),
+            hintStyle: TextStyle(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w400,
+            ),
             border: InputBorder.none,
           ),
         ),

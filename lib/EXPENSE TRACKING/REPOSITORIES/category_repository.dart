@@ -1,3 +1,4 @@
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/category_model.dart';
 
@@ -6,6 +7,7 @@ class CategoryRepository {
     final resp = await db.rawInsert(
         'INSERT INTO CATEGORY (CATEG_NAME) VALUES (?)', [categoryName]);
     print("Response After Inserting Category : $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   fetchCategory() async {
@@ -25,6 +27,7 @@ class CategoryRepository {
       [categoryId],
     );
     print("Response After Deleting Category: $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   updateCategory(categoryId,categoryName) async {
@@ -33,5 +36,6 @@ class CategoryRepository {
       [categoryName, categoryId],
     );
     print("Response After Updating Category: $resp");
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }

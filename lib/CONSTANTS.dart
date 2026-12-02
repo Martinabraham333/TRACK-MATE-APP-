@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 
 // Legacy color globals retained for backward compatibility.
 Color PrimaryColor = const Color(0xFF0E0E11);
@@ -293,6 +294,16 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, _encode(mode));
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
+  }
+
+  Future<void> reloadFromStorage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final next = _decode(prefs.getString(_storageKey));
+    if (next != _themeMode) {
+      _themeMode = next;
+      notifyListeners();
+    }
   }
 
   static String _encode(ThemeMode mode) {

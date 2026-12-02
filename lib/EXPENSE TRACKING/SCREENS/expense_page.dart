@@ -393,13 +393,6 @@ class _ExpensePageState extends State<ExpensePage> {
                       _noteController.text.trim(),
                     ),
                   );
-                  BlocProvider.of<ExpenseBloc>(context).add(
-                    ExpenseEvent.filterExpense(
-                      DateFormat('MMM').format(DateTime.now()),
-                      DateFormat('yyyy').format(DateTime.now()),
-                      false,
-                    ),
-                  );
                   expenseId = null;
                 } else {
                   _syncBudgetOnNextLoad = true;
@@ -410,13 +403,6 @@ class _ExpensePageState extends State<ExpensePage> {
                       expenseId,
                       categoryId,
                       _noteController.text.trim(),
-                    ),
-                  );
-                  BlocProvider.of<ExpenseBloc>(context).add(
-                    ExpenseEvent.filterExpense(
-                      DateFormat('MMM').format(DateTime.now()),
-                      DateFormat('yyyy').format(DateTime.now()),
-                      false,
                     ),
                   );
                   expenseId = null;
@@ -804,15 +790,6 @@ class _ExpensePageState extends State<ExpensePage> {
                                               item['EXPENSE_ID'],
                                             ),
                                           );
-                                          context.read<ExpenseBloc>().add(
-                                                ExpenseEvent.filterExpense(
-                                                  DateFormat('MMM')
-                                                      .format(DateTime.now()),
-                                                  DateFormat('yyyy')
-                                                      .format(DateTime.now()),
-                                                  false,
-                                                ),
-                                              );
                                         }
                                       },
                                     ),

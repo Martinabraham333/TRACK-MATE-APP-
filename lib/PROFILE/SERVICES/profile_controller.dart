@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/PROFILE/MODELS/profile_model.dart';
 
 class ProfileController extends ChangeNotifier {
@@ -56,6 +57,21 @@ class ProfileController extends ChangeNotifier {
     } else {
       await prefs.remove(_keyAvatarPreset);
     }
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
+  }
+
+  Future<void> reloadFromStorage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final imagePath = prefs.getString(_keyImagePath);
+    _profile = UserProfile(
+      nickname: prefs.getString(_keyNickname) ?? '',
+      fullName: prefs.getString(_keyFullName) ?? '',
+      bio: prefs.getString(_keyBio) ?? '',
+      imagePath: (imagePath != null && imagePath.isNotEmpty) ? imagePath : null,
+      avatarPreset: prefs.getString(_keyAvatarPreset),
+      setupCompleted: prefs.getBool(_keySetupCompleted) ?? false,
+    );
+    notifyListeners();
   }
 
   Future<void> markSetupSkipped() async {

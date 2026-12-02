@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/predicted_expense_breakdown_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_appbar.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/drawer_widget.dart';
@@ -251,10 +252,21 @@ class _Home_PageState extends State<Home_Page> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _MiniMetricTile(
-                          label: "Predicted Expense",
+                          label: "Predicted Expense History",
                           value: "₹${_formatAmount(predictedExpense)}",
                           icon: Icons.auto_graph_rounded,
                           tint: colors.warning,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PredictedExpenseBreakdownPage(
+                                  filterMonth: monthVar.toString(),
+                                  filterYear: yearVar.toString(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -679,18 +691,20 @@ class _MiniMetricTile extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color tint;
+  final VoidCallback? onTap;
 
   const _MiniMetricTile({
     required this.label,
     required this.value,
     required this.icon,
     required this.tint,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Container(
+    final tile = Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surface.withValues(alpha: 0.7),
@@ -733,6 +747,15 @@ class _MiniMetricTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return tile;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: tile,
       ),
     );
   }

@@ -55,6 +55,7 @@ class DiaryCryptoService {
   static const String _saltKey = 'diary_passcode_salt_v1';
   static const String _verifierKey = 'diary_passcode_verifier_v1';
   static const String _masterKeyKey = 'diary_master_aes_key_v1';
+  static const String _recoveryBundleKey = 'diary_recovery_bundle_v1';
   static const String _lockPolicyKey = 'diary_require_lock_on_open_v1';
   static const String _draftPrefix = 'diary_draft_v1_';
 
@@ -80,10 +81,19 @@ class DiaryCryptoService {
   Future<bool> hasPasscode() async {
     final verifier = await _keyStore.read(_verifierKey);
     final masterKey = await _keyStore.read(_masterKeyKey);
-    return verifier != null &&
+    if (verifier != null &&
         verifier.isNotEmpty &&
         masterKey != null &&
-        masterKey.isNotEmpty;
+        masterKey.isNotEmpty) {
+      return true;
+    }
+    final recovery = await _keyStore.read(_recoveryBundleKey);
+    return recovery != null && recovery.isNotEmpty;
+  }
+
+  Future<bool> hasRecoveryBundle() async {
+    final recovery = await _keyStore.read(_recoveryBundleKey);
+    return recovery != null && recovery.isNotEmpty;
   }
 
   Future<bool> getRequireLockOnOpen() async {
@@ -133,7 +143,59 @@ class DiaryCryptoService {
     await _keyStore.write(_saltKey, base64Encode(salt));
     await _keyStore.write(_verifierKey, base64Encode(hash));
     await _keyStore.write(_masterKeyKey, base64Encode(masterBytes));
+    await _saveRecoveryBundle(passcode, masterBytes);
     _unlockedMasterKey = SecretKey(masterBytes);
+  }
+
+  Future<void> _saveRecoveryBundle(
+    String passcode,
+    List<int> masterBytes,
+  ) async {
+    final recoverySalt = _randomBytes(16);
+    final wrappingBytes = await _derivePasscodeHash(passcode, recoverySalt);
+    final nonce = _randomBytes(12);
+    final box = await _aesGcm.encrypt(
+      masterBytes,
+      secretKey: SecretKey(wrappingBytes),
+      nonce: nonce,
+    );
+    final bundle = jsonEncode({
+      'recoverySalt': base64Encode(recoverySalt),
+      'wrappedCiphertext': base64Encode(box.cipherText),
+      'wrappedNonce': base64Encode(box.nonce),
+      'wrappedMac': base64Encode(box.mac.bytes),
+    });
+    await _keyStore.write(_recoveryBundleKey, bundle);
+  }
+
+  Future<Map<String, dynamic>?> exportRecoveryBundle() async {
+    final raw = await _keyStore.read(_recoveryBundleKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      decoded['requireLockOnOpen'] = await getRequireLockOnOpen();
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> importRecoveryBundle(Map<String, dynamic> bundle) async {
+    _unlockedMasterKey = null;
+    await _keyStore.delete(_saltKey);
+    await _keyStore.delete(_verifierKey);
+    await _keyStore.delete(_masterKeyKey);
+    final requireLock = bundle['requireLockOnOpen'];
+    if (requireLock is bool) {
+      await setRequireLockOnOpen(requireLock);
+    }
+    final sanitized = {
+      'recoverySalt': bundle['recoverySalt'],
+      'wrappedCiphertext': bundle['wrappedCiphertext'],
+      'wrappedNonce': bundle['wrappedNonce'],
+      'wrappedMac': bundle['wrappedMac'],
+    };
+    await _keyStore.write(_recoveryBundleKey, jsonEncode(sanitized));
   }
 
   Future<bool> verifyAndUnlock(String passcode) async {
@@ -141,7 +203,7 @@ class DiaryCryptoService {
     final verifierB64 = await _keyStore.read(_verifierKey);
     final masterB64 = await _keyStore.read(_masterKeyKey);
     if (saltB64 == null || verifierB64 == null || masterB64 == null) {
-      return false;
+      return await _recoverAndUnlockFromBundle(passcode);
     }
 
     final salt = base64Decode(saltB64);
@@ -152,8 +214,40 @@ class DiaryCryptoService {
       return false;
     }
 
-    _unlockedMasterKey = SecretKey(base64Decode(masterB64));
+    final masterBytes = base64Decode(masterB64);
+    _unlockedMasterKey = SecretKey(masterBytes);
+    final existingRecovery = await _keyStore.read(_recoveryBundleKey);
+    if (existingRecovery == null || existingRecovery.isEmpty) {
+      await _saveRecoveryBundle(passcode, masterBytes);
+    }
     return true;
+  }
+
+  Future<bool> _recoverAndUnlockFromBundle(String passcode) async {
+    final raw = await _keyStore.read(_recoveryBundleKey);
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final bundle = jsonDecode(raw) as Map<String, dynamic>;
+      final recoverySalt = base64Decode(bundle['recoverySalt'] as String);
+      final wrappingBytes = await _derivePasscodeHash(passcode, recoverySalt);
+      final box = SecretBox(
+        base64Decode(bundle['wrappedCiphertext'] as String),
+        nonce: base64Decode(bundle['wrappedNonce'] as String),
+        mac: Mac(base64Decode(bundle['wrappedMac'] as String)),
+      );
+      final masterBytes =
+          await _aesGcm.decrypt(box, secretKey: SecretKey(wrappingBytes));
+
+      final salt = _randomBytes(16);
+      final hash = await _derivePasscodeHash(passcode, salt);
+      await _keyStore.write(_saltKey, base64Encode(salt));
+      await _keyStore.write(_verifierKey, base64Encode(hash));
+      await _keyStore.write(_masterKeyKey, base64Encode(masterBytes));
+      _unlockedMasterKey = SecretKey(masterBytes);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> unlockIfPolicyAllows() async {
@@ -170,6 +264,7 @@ class DiaryCryptoService {
     await _keyStore.delete(_saltKey);
     await _keyStore.delete(_verifierKey);
     await _keyStore.delete(_masterKeyKey);
+    await _keyStore.delete(_recoveryBundleKey);
   }
 
   Future<EncryptedPayload> encryptText(String plaintext) async {

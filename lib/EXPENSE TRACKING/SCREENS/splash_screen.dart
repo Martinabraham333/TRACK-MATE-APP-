@@ -105,7 +105,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              "Modern Personal Finance & Expense Tracking",
+              "Your All-in-One Personal Tracking App",
               style: TextStyle(
                 color: colors.textSecondary,
                 fontSize: 13,

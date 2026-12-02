@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SCREENS/diary_page.dart';
@@ -399,6 +400,7 @@ class NotificationService {
     await prefs.setBool(_keyVibration, value.vibrationEnabled);
     await prefs.setString(_keyPersonalReminderSound, value.personalReminderSound);
     await ensureNotificationChannels(value);
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   /// Plays an immediate audio preview of a Personal Reminder raw sound

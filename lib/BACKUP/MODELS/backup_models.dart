@@ -1,137 +1,132 @@
-import 'dart:convert';
+import 'dart:typed_data';
 
-class BackupSettings {
-  final bool googleConnected;
-  final String? googleEmail;
-  final String? googleDisplayName;
-  final bool autoBackupEnabled;
-  final DateTime? lastBackupAt;
-  final String? lastBackupSource;
+class BackupException implements Exception {
+  final String message;
+  const BackupException(this.message);
 
-  const BackupSettings({
-    this.googleConnected = false,
-    this.googleEmail,
-    this.googleDisplayName,
-    this.autoBackupEnabled = false,
-    this.lastBackupAt,
-    this.lastBackupSource,
+  @override
+  String toString() => message;
+}
+
+class BackupMetadata {
+  final String appName;
+  final int backupFormatVersion;
+  final int schemaVersion;
+  final String createdAt;
+  final Map<String, int> tableCounts;
+  final String checksumSha256;
+  final Map<String, String> bundleFilesSha256;
+
+  const BackupMetadata({
+    required this.appName,
+    this.backupFormatVersion = 1,
+    required this.schemaVersion,
+    required this.createdAt,
+    required this.tableCounts,
+    required this.checksumSha256,
+    this.bundleFilesSha256 = const {},
   });
 
-  BackupSettings copyWith({
-    bool? googleConnected,
-    String? googleEmail,
-    String? googleDisplayName,
-    bool clearGoogleAccount = false,
-    bool? autoBackupEnabled,
-    DateTime? lastBackupAt,
-    String? lastBackupSource,
-  }) {
-    return BackupSettings(
-      googleConnected: googleConnected ?? this.googleConnected,
-      googleEmail:
-          clearGoogleAccount ? null : (googleEmail ?? this.googleEmail),
-      googleDisplayName: clearGoogleAccount
-          ? null
-          : (googleDisplayName ?? this.googleDisplayName),
-      autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
-      lastBackupAt: lastBackupAt ?? this.lastBackupAt,
-      lastBackupSource: lastBackupSource ?? this.lastBackupSource,
+  int get totalRecords =>
+      tableCounts.values.fold<int>(0, (sum, count) => sum + count);
+
+  Map<String, dynamic> toJson() => {
+        'appName': appName,
+        'backupFormatVersion': backupFormatVersion,
+        'schemaVersion': schemaVersion,
+        'createdAt': createdAt,
+        'tableCounts': tableCounts,
+        'checksumSha256': checksumSha256,
+        if (bundleFilesSha256.isNotEmpty)
+          'bundleFilesSha256': bundleFilesSha256,
+      };
+
+  factory BackupMetadata.fromJson(Map<String, dynamic> json) {
+    final rawCounts = json['tableCounts'] as Map<String, dynamic>? ?? {};
+    final rawHashes = json['bundleFilesSha256'] as Map<String, dynamic>? ?? {};
+    return BackupMetadata(
+      appName: (json['appName'] ?? 'Track Mate').toString(),
+      backupFormatVersion:
+          (json['backupFormatVersion'] as num?)?.toInt() ?? 1,
+      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+      createdAt: (json['createdAt'] ?? '').toString(),
+      tableCounts: rawCounts.map(
+        (k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0),
+      ),
+      checksumSha256: (json['checksumSha256'] ?? '').toString(),
+      bundleFilesSha256: rawHashes.map(
+        (k, v) => MapEntry(k, v.toString()),
+      ),
     );
   }
 }
 
-class BackupPayload {
-  static const int currentSchemaVersion = 1;
-  static const int currentDbVersion = 5;
+class BackupPreferences {
+  final bool autoLocalBackupEnabled;
+  final String? localBackupFolderUri;
+  final String? localBackupFolderLabel;
+  final String? lastLocalBackupChecksum;
+  final String? lastBackupAt;
+  final String? lastBackupSource;
+  final bool restorePromptHandled;
 
-  /// Tables ordered parent-first for safe foreign-key insertion.
-  static const List<String> tableOrder = [
-    'CATEGORY',
-    'EXPENSE',
-    'BUDGET',
-    'WORKOUT',
-    'WORKOUT_LOG',
-    'DIARY_ENTRY',
-    'QUICK_NOTE',
-    'REMINDER',
-  ];
-
-  final int schemaVersion;
-  final int dbVersion;
-  final DateTime exportedAt;
-  final Map<String, List<Map<String, dynamic>>> tables;
-
-  const BackupPayload({
-    required this.schemaVersion,
-    required this.dbVersion,
-    required this.exportedAt,
-    required this.tables,
+  const BackupPreferences({
+    this.autoLocalBackupEnabled = true,
+    this.localBackupFolderUri,
+    this.localBackupFolderLabel,
+    this.lastLocalBackupChecksum,
+    this.lastBackupAt,
+    this.lastBackupSource,
+    this.restorePromptHandled = false,
   });
 
-  int countFor(String table) => tables[table]?.length ?? 0;
-
-  int get expenseCount => countFor('EXPENSE');
-  int get budgetCount => countFor('BUDGET');
-  int get workoutCount => countFor('WORKOUT');
-  int get diaryCount => countFor('DIARY_ENTRY');
-  int get noteCount => countFor('QUICK_NOTE');
-  int get reminderCount => countFor('REMINDER');
-
-  int get totalRecords =>
-      tables.values.fold<int>(0, (sum, rows) => sum + rows.length);
-
-  Map<String, dynamic> toJson() {
-    return {
-      'app': 'Track Mate',
-      'schemaVersion': schemaVersion,
-      'dbVersion': dbVersion,
-      'exportedAt': exportedAt.toIso8601String(),
-      'tables': tables,
-    };
-  }
-
-  String toJsonString() => const JsonEncoder.withIndent('  ').convert(toJson());
-
-  factory BackupPayload.fromJsonString(String raw) {
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Invalid backup file format.');
-    }
-
-    final schema = (decoded['schemaVersion'] as num?)?.toInt();
-    if (schema == null || schema < 1 || schema > currentSchemaVersion) {
-      throw const FormatException('Unsupported backup schema version.');
-    }
-
-    final dbVer = (decoded['dbVersion'] as num?)?.toInt() ?? currentDbVersion;
-    final exportedRaw = decoded['exportedAt']?.toString() ?? '';
-    final exportedAt = DateTime.tryParse(exportedRaw) ?? DateTime.now();
-
-    final rawTables = decoded['tables'];
-    if (rawTables is! Map) {
-      throw const FormatException('Backup file is missing table data.');
-    }
-
-    final parsedTables = <String, List<Map<String, dynamic>>>{};
-    for (final table in tableOrder) {
-      final rows = rawTables[table];
-      if (rows == null) {
-        parsedTables[table] = [];
-        continue;
-      }
-      if (rows is! List) {
-        throw FormatException('Invalid rows for table $table.');
-      }
-      parsedTables[table] = rows
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-    }
-
-    return BackupPayload(
-      schemaVersion: schema,
-      dbVersion: dbVer,
-      exportedAt: exportedAt,
-      tables: parsedTables,
+  BackupPreferences copyWith({
+    bool? autoLocalBackupEnabled,
+    String? localBackupFolderUri,
+    String? localBackupFolderLabel,
+    bool clearLocalBackupFolder = false,
+    String? lastLocalBackupChecksum,
+    String? lastBackupAt,
+    String? lastBackupSource,
+    bool? restorePromptHandled,
+  }) {
+    return BackupPreferences(
+      autoLocalBackupEnabled:
+          autoLocalBackupEnabled ?? this.autoLocalBackupEnabled,
+      localBackupFolderUri: clearLocalBackupFolder
+          ? null
+          : (localBackupFolderUri ?? this.localBackupFolderUri),
+      localBackupFolderLabel: clearLocalBackupFolder
+          ? null
+          : (localBackupFolderLabel ?? this.localBackupFolderLabel),
+      lastLocalBackupChecksum:
+          lastLocalBackupChecksum ?? this.lastLocalBackupChecksum,
+      lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+      lastBackupSource: lastBackupSource ?? this.lastBackupSource,
+      restorePromptHandled:
+          restorePromptHandled ?? this.restorePromptHandled,
     );
   }
+}
+
+class BackupValidationResult {
+  final bool isValid;
+  final String? errorMessage;
+  final BackupMetadata? metadata;
+  final Uint8List? dbBytes;
+  final Map<String, dynamic>? preferencesJson;
+  final Map<String, dynamic>? diaryRecoveryJson;
+  final String? avatarFileName;
+  final Uint8List? avatarBytes;
+
+  const BackupValidationResult({
+    required this.isValid,
+    this.errorMessage,
+    this.metadata,
+    this.dbBytes,
+    this.preferencesJson,
+    this.diaryRecoveryJson,
+    this.avatarFileName,
+    this.avatarBytes,
+  });
 }

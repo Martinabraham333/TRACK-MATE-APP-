@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
-import 'package:track_mate/BACKUP/SERVICES/backup_service.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SCREENS/diary_page.dart';
@@ -60,7 +60,9 @@ class _MainDashboardState extends State<MainDashboard>
     if (state == AppLifecycleState.resumed) {
       _refreshSummaries();
       _syncReminders();
-      BackupService.instance.maybeRunAutoBackup();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      LocalAutoBackupService.instance.flushPendingBackup();
     }
   }
 
@@ -104,15 +106,11 @@ class _MainDashboardState extends State<MainDashboard>
           );
     }
 
-    final expenseRepo = context.read<ExpenseRepository>();
     final diaryRepo = context.read<DiaryRepository>();
-    final dayTotal = (await expenseRepo.dayExpense(todayExpenseFormat) as num)
-        .toDouble();
     final diaryWritten = await diaryRepo.hasEntryForDate(todayIso);
 
     if (mounted) {
       setState(() {
-        _todayExpense = dayTotal;
         _hasTodayDiary = diaryWritten;
       });
     }
@@ -146,7 +144,21 @@ class _MainDashboardState extends State<MainDashboard>
     return Scaffold(
       backgroundColor: colors.background,
       drawer: const DrawerWidget(),
-      body: Builder(
+      body: BlocListener<ExpenseBloc, ExpenseState>(
+        listener: (context, state) {
+          state.whenOrNull(
+            loaded: (_, __, ___, dayExpense, ____, _____, ______, _______,
+                ________) {
+              final nextTotal = (dayExpense as num?)?.toDouble() ?? 0.0;
+              if (mounted && nextTotal != _todayExpense) {
+                setState(() {
+                  _todayExpense = nextTotal;
+                });
+              }
+            },
+          );
+        },
+        child: Builder(
         builder: (context) {
           return SafeArea(
             child: ResponsiveBody(
@@ -390,6 +402,7 @@ class _MainDashboardState extends State<MainDashboard>
             ),
           );
         },
+      ),
       ),
     );
   }

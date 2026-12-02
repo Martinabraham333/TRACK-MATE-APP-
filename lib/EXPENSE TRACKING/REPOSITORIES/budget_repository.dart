@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/budget_model.dart';
 
@@ -31,6 +32,7 @@ class BudgetRepository {
       'INSERT INTO BUDGET (BUDGET_AMOUNT,DATE,CATEG_ID) VALUES (?,?,?)',
       [amount, formattedDate, CATEG_ID],
     );
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<List<BudgetModel>> fetchBudget() async {
@@ -78,6 +80,7 @@ class BudgetRepository {
       'DELETE FROM BUDGET WHERE BUDGET_ID = ?',
       [budgetId],
     );
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   updateBudget(BUDGET_ID, AMOUNT, CATEG_ID) async {
@@ -94,5 +97,6 @@ class BudgetRepository {
       'UPDATE BUDGET SET BUDGET_AMOUNT = ?, DATE = ?, CATEG_ID = ? WHERE BUDGET_ID = ?',
       [amount, formattedDate, CATEG_ID, BUDGET_ID],
     );
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }

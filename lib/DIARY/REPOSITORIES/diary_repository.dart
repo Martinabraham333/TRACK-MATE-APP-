@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
+import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/MODELS/diary_model.dart';
 import 'package:track_mate/DIARY/SERVICES/diary_crypto_service.dart';
@@ -43,6 +44,7 @@ class DiaryRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
     await crypto.clearDraft(date);
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<List<DiaryEntryModel>> fetchAllEntries() async {
@@ -81,10 +83,12 @@ class DiaryRepository {
   Future<void> deleteEntry(String date) async {
     await db.delete('DIARY_ENTRY', where: 'DATE = ?', whereArgs: [date]);
     await crypto.clearDraft(date);
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> resetAllDiaryData() async {
     await db.delete('DIARY_ENTRY');
     await crypto.resetAllCredentials();
+    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }
