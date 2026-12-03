@@ -55,6 +55,9 @@ void main() {
       expect(analysis.actualMonthTotal, closeTo(2000, 0.01));
       expect(analysis.dailyPredictedRate, closeTo(200, 0.01));
       expect(analysis.predictedMonthTotal, closeTo(6200, 0.01)); // 200 * 31
+      expect(analysis.pastDays.length, 10); // Dec 1..10
+      expect(analysis.pastDays[1].predictedDailyRateAsOfDay, closeTo(600, 0.01));
+      expect(analysis.pastDays[1].predictedMonthAsOfDay, closeTo(18600, 0.01));
       expect(analysis.upcomingDays.length, 21); // Dec 11..31
       expect(analysis.upcomingDays.first.dateLabel, 'Dec 11, 2026');
       expect(analysis.upcomingDays.first.dayName, 'Friday');
@@ -78,7 +81,7 @@ void main() {
   });
 
   group('PredictedExpenseBreakdownPage UI', () {
-    testWidgets('renders chart, daily list, period toggles & explanation',
+    testWidgets('renders only past days predicted history newest first',
         (tester) async {
       final now = DateTime.now();
       final monthStr = [
@@ -124,18 +127,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Predicted Expense History'), findsOneWidget);
-      expect(find.text('Daily'), findsOneWidget);
-      expect(find.text('Weekly'), findsOneWidget);
-      expect(find.text('Monthly'), findsOneWidget);
-      expect(find.text('How Predictions Are Calculated'), findsOneWidget);
-
-      await tester.tap(find.text('Weekly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Weekly Breakdown'), findsOneWidget);
-
-      await tester.tap(find.text('Monthly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Monthly Breakdown'), findsOneWidget);
+      expect(find.text('Daily'), findsNothing);
+      expect(find.text('Weekly'), findsNothing);
+      expect(find.text('Monthly'), findsNothing);
+      expect(find.text('How Predictions Are Calculated'), findsNothing);
+      expect(find.textContaining('Upcoming Days'), findsNothing);
     });
   });
 }

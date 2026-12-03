@@ -12,6 +12,8 @@ class PredictedDayPoint {
   final String dayName;
   final double amount;
   final double cumulativeAmount;
+  final double predictedMonthAsOfDay;
+  final double predictedDailyRateAsOfDay;
   final bool isPredicted;
 
   const PredictedDayPoint({
@@ -20,6 +22,8 @@ class PredictedDayPoint {
     required this.dayName,
     required this.amount,
     required this.cumulativeAmount,
+    required this.predictedMonthAsOfDay,
+    required this.predictedDailyRateAsOfDay,
     required this.isPredicted,
   });
 }
@@ -81,6 +85,9 @@ class PredictedExpenseAnalysis {
         0.0,
         (sum, d) => sum + d.amount,
       );
+
+  List<PredictedDayPoint> get pastDays =>
+      allMonthDays.where((d) => !d.isPredicted).toList();
 
   /// Builds the full day-by-day, weekly, and monthly breakdown strictly from
   /// [allExpenses] using the same prediction formula as [calculatingPredictedExpense].
@@ -155,12 +162,18 @@ class PredictedExpenseAnalysis {
       final double amt = isPred ? dailyRate : (actualByDay[day] ?? 0.0);
       running += amt;
 
+      final double paceAsOfDay = isPred ? dailyRate : (running / day);
+      final double predMonthAsOfDay =
+          isPred ? predictedMonthTotal : (paceAsOfDay * daysInMonth);
+
       final point = PredictedDayPoint(
         date: dt,
         dateLabel: DateFormat('MMM dd, yyyy').format(dt),
         dayName: DateFormat('EEEE').format(dt),
         amount: amt,
         cumulativeAmount: running,
+        predictedMonthAsOfDay: predMonthAsOfDay,
+        predictedDailyRateAsOfDay: paceAsOfDay,
         isPredicted: isPred,
       );
       allDays.add(point);

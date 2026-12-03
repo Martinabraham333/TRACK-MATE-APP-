@@ -140,7 +140,7 @@ void main() {
         expect(find.text('Personal Diary'), findsOneWidget);
         expect(find.text('Quick Notes'), findsOneWidget);
         expect(find.text('Reminders'), findsOneWidget);
-        expect(find.text('Add'), findsNWidgets(2));
+        expect(find.text('Add'), findsNWidgets(3));
 
         // Open drawer and verify no RenderFlex overflow inside DrawerWidget
         await tester.tap(find.byIcon(Icons.menu_rounded));

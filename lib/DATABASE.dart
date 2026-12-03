@@ -16,7 +16,7 @@ initDatabase() async {
   try {
     db = await openDatabase(
       'trackmate.db',
-      version: 5,
+      version: 7,
       onCreate: (db, version) async {
         await db.execute(
             'CREATE TABLE CATEGORY (CATEG_ID INTEGER PRIMARY KEY, CATEG_NAME TEXT)');
@@ -47,10 +47,17 @@ initDatabase() async {
         if (oldVersion < 5) {
           await _createRemindersTable(db);
         }
+        if (oldVersion < 6) {
+          await _createWorkoutTrackerTables(db);
+        }
+        if (oldVersion < 7) {
+          await _upgradeWorkoutDetailsToV7(db);
+        }
       },
       onOpen: (db) async {
     
         await db.execute('PRAGMA FOREIGN_KEYS=ON');
+        await _seedDefaultExercisesIfEmpty(db);
 
  List<Map<String, dynamic>> existingCategories = await db.query('CATEGORY');
 
@@ -133,6 +140,111 @@ Future<void> _createWorkoutAndDiaryTables(Database db) async {
 
   await _createNotesTable(db);
   await _createRemindersTable(db);
+  await _createWorkoutTrackerTables(db);
+}
+
+Future<void> _createWorkoutTrackerTables(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS exercises (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      is_custom INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )
+  ''');
+
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS workouts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workout_date TEXT NOT NULL UNIQUE,
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'unfinished',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  ''');
+
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS workout_details (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workout_id INTEGER NOT NULL,
+      exercise_id INTEGER NOT NULL,
+      sets INTEGER NOT NULL DEFAULT 3,
+      reps INTEGER NOT NULL DEFAULT 10,
+      weight REAL NOT NULL DEFAULT 0,
+      measurement_type TEXT NOT NULL DEFAULT 'reps',
+      target_value REAL NOT NULL DEFAULT 10,
+      completed_value REAL NOT NULL DEFAULT 0,
+      is_completed INTEGER NOT NULL DEFAULT 0,
+      is_skipped INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(workout_id) REFERENCES workouts(id) ON DELETE CASCADE,
+      FOREIGN KEY(exercise_id) REFERENCES exercises(id) ON DELETE RESTRICT
+    )
+  ''');
+}
+
+Future<void> _upgradeWorkoutDetailsToV7(Database db) async {
+  final cols = await db.rawQuery('PRAGMA table_info(workout_details)');
+  final names = cols.map((c) => (c['name'] ?? '').toString()).toSet();
+  if (!names.contains('measurement_type')) {
+    await db.execute(
+      "ALTER TABLE workout_details ADD COLUMN measurement_type TEXT NOT NULL DEFAULT 'sets_reps'",
+    );
+  }
+  if (!names.contains('target_value')) {
+    await db.execute(
+      'ALTER TABLE workout_details ADD COLUMN target_value REAL NOT NULL DEFAULT 3',
+    );
+  }
+  if (!names.contains('completed_value')) {
+    await db.execute(
+      'ALTER TABLE workout_details ADD COLUMN completed_value REAL NOT NULL DEFAULT 0',
+    );
+  }
+  await _seedDefaultExercisesIfEmpty(db);
+}
+
+Future<void> _seedDefaultExercisesIfEmpty(Database db) async {
+  try {
+    final existing = await db.query('exercises', columns: ['name']);
+    final existingNames = existing
+        .map((r) => (r['name'] ?? '').toString().trim().toLowerCase())
+        .toSet();
+
+    final nowIso = DateTime.now().toIso8601String();
+    const defaults = <(String, String)>[
+      ('Jumping Jacks', 'Cardio'),
+      ('Running', 'Cardio'),
+      ('Walking', 'Cardio'),
+      ('Weight Lifting', 'Chest'),
+      ('Push-ups', 'Chest'),
+      ('Squats', 'Legs'),
+      ('Plank', 'Abs'),
+      ('Cycling', 'Cardio'),
+      ('Skipping', 'Cardio'),
+      ('Sit-ups', 'Abs'),
+      ('Yoga', 'Other'),
+    ];
+
+    final batch = db.batch();
+    bool hasInserts = false;
+    for (final item in defaults) {
+      if (!existingNames.contains(item.$1.toLowerCase())) {
+        batch.insert('exercises', {
+          'name': item.$1,
+          'category': item.$2,
+          'is_custom': 0,
+          'created_at': nowIso,
+        });
+        hasInserts = true;
+      }
+    }
+    if (hasInserts) {
+      await batch.commit(noResult: true);
+    }
+  } catch (_) {}
 }
 
 Future<void> _createNotesTable(Database db) async {

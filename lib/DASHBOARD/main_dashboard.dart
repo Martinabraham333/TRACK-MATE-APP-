@@ -7,6 +7,7 @@ import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SCREENS/diary_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/home_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/drawer_widget.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
@@ -26,6 +27,7 @@ import 'package:track_mate/REMINDERS/SCREENS/reminder_editor_page.dart';
 import 'package:track_mate/REMINDERS/SCREENS/reminders_page.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_tracker_models.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/SCREENS/workout_page.dart';
 
@@ -279,25 +281,48 @@ class _MainDashboardState extends State<MainDashboard>
                             Color workoutColor = colors.warning;
 
                             if (workoutState is WorkoutLoaded) {
-                              final todayLogs = workoutState.allLogs
-                                  .where((l) => l.date == todayKey)
-                                  .toList();
-                              todaySessions = todayLogs.fold<int>(
-                                  0, (s, l) => s + l.sessionsCount);
-                              final status = workoutState
-                                  .analytics.dayStatusMap[todayKey];
-                              if (todaySessions > 0) {
-                                workoutLabel =
-                                    status == DayWorkoutStatus.completed
-                                        ? "Done ($todaySessions)"
-                                        : "Partial ($todaySessions)";
-                                workoutColor =
-                                    status == DayWorkoutStatus.completed
-                                        ? colors.accent
-                                        : colors.warning;
-                              } else if (workoutState.workouts.isEmpty) {
-                                workoutLabel = "No routines";
-                                workoutColor = colors.textSecondary;
+                              final dailyToday = workoutState.todayWorkout;
+                              if (dailyToday != null &&
+                                  dailyToday.details.isNotEmpty) {
+                                switch (dailyToday.status) {
+                                  case DailyWorkoutStatus.completed:
+                                    workoutLabel =
+                                        "Done (${dailyToday.completedCount}/${dailyToday.totalCount})";
+                                    workoutColor = colors.accent;
+                                    break;
+                                  case DailyWorkoutStatus.partial:
+                                    workoutLabel =
+                                        "Partial (${dailyToday.completedCount}/${dailyToday.totalCount})";
+                                    workoutColor = colors.warning;
+                                    break;
+                                  case DailyWorkoutStatus.unfinished:
+                                  case DailyWorkoutStatus.notStarted:
+                                    workoutLabel =
+                                        "Planned (${dailyToday.totalCount})";
+                                    workoutColor = colors.accentCyan;
+                                    break;
+                                }
+                              } else {
+                                final todayLogs = workoutState.allLogs
+                                    .where((l) => l.date == todayKey)
+                                    .toList();
+                                todaySessions = todayLogs.fold<int>(
+                                    0, (s, l) => s + l.sessionsCount);
+                                final status = workoutState
+                                    .analytics.dayStatusMap[todayKey];
+                                if (todaySessions > 0) {
+                                  workoutLabel =
+                                      status == DayWorkoutStatus.completed
+                                          ? "Done ($todaySessions)"
+                                          : "Partial ($todaySessions)";
+                                  workoutColor =
+                                      status == DayWorkoutStatus.completed
+                                          ? colors.accent
+                                          : colors.warning;
+                                } else {
+                                  workoutLabel = "Not Started";
+                                  workoutColor = colors.textSecondary;
+                                }
                               }
                             }
 
@@ -427,6 +452,40 @@ class _MainDashboardState extends State<MainDashboard>
             badge: "Today ₹${_todayExpense.toStringAsFixed(0)}",
             icon: Icons.account_balance_wallet_rounded,
             accentColor: expenseColor,
+            trailingAction: Material(
+              color: expenseColor.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () =>
+                    _navigateTo(const ExpensePage(openAddOnStart: true)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.add_rounded,
+                        size: 13,
+                        color: expenseColor,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        "Add",
+                        style: TextStyle(
+                          color: expenseColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             onTap: () => _navigateTo(const Home_Page()),
           ),
         ),
@@ -434,10 +493,18 @@ class _MainDashboardState extends State<MainDashboard>
         Expanded(
           child: BlocBuilder<WorkoutBloc, WorkoutState>(
             builder: (context, workoutState) {
-              String badgeText = "Start routine";
+              String badgeText = "Not Started";
               if (workoutState is WorkoutLoaded) {
-                badgeText =
-                    "${workoutState.analytics.currentStreak}d streak • ${workoutState.workouts.length}";
+                final dailyToday = workoutState.todayWorkout;
+                final streak = workoutState.progressStats.currentStreak > 0
+                    ? workoutState.progressStats.currentStreak
+                    : workoutState.analytics.currentStreak;
+                if (dailyToday != null && dailyToday.details.isNotEmpty) {
+                  badgeText =
+                      "${dailyToday.status.label} • ${dailyToday.completedCount}/${dailyToday.totalCount}";
+                } else {
+                  badgeText = "${streak}d streak • Ready";
+                }
               }
               return _DashboardGridCard(
                 title: "Workout Tracker",

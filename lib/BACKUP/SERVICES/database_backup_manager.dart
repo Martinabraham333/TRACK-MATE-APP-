@@ -58,6 +58,9 @@ class DatabaseBackupManager {
     'BUDGET',
     'WORKOUT',
     'WORKOUT_LOG',
+    'exercises',
+    'workouts',
+    'workout_details',
     'DIARY_ENTRY',
     'QUICK_NOTE',
     'REMINDER',
@@ -150,7 +153,7 @@ class DatabaseBackupManager {
     final metadata = BackupMetadata(
       appName: 'Track Mate',
       backupFormatVersion: 2,
-      schemaVersion: 5,
+      schemaVersion: 7,
       createdAt: DateTime.now().toIso8601String(),
       tableCounts: counts,
       checksumSha256: dbChecksum,

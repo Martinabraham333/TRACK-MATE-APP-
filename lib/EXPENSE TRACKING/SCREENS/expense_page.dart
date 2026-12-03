@@ -16,7 +16,9 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/month_year_selection.dart'
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
 
 class ExpensePage extends StatefulWidget {
-  const ExpensePage({super.key});
+  final bool openAddOnStart;
+
+  const ExpensePage({super.key, this.openAddOnStart = false});
 
   @override
   State<ExpensePage> createState() => _ExpensePageState();
@@ -53,6 +55,13 @@ class _ExpensePageState extends State<ExpensePage> {
     _yearController.text = DateFormat('yyyy').format(now);
     monthVar = DateFormat('MMM').format(now);
     yearVar = DateFormat('yyyy').format(now);
+    if (widget.openAddOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openAddExpenseSheet();
+        }
+      });
+    }
   }
 
   @override
@@ -74,6 +83,56 @@ class _ExpensePageState extends State<ExpensePage> {
       return value?.toString() ?? '0.00';
     }
     return parsed.toStringAsFixed(2);
+  }
+
+  void _openAddExpenseSheet() {
+    final colors = context.appColors;
+    expenseId = null;
+    categoryId = null;
+    _categoryController.clear();
+    _dateController.clear();
+    _expenseController.clear();
+    _noteController.clear();
+    BlocProvider.of<CategoryBloc>(context).add(const FetchCategory());
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.surface,
+      builder: (BuildContext sheetContext) {
+        return BlocBuilder<CategoryBloc, CategoryState>(
+          builder: (context, state) {
+            if (state is Loaded) {
+              if (state.category.isNotEmpty) {
+                _dateController.text =
+                    DateFormat('MMM dd yyyy').format(DateTime.now());
+                return _buldFormFields(sheetContext, isEdit: false);
+              } else {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SheetHeader(
+                        title: 'No Categories',
+                        subtitle: 'Please add a category before adding expenses.',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                );
+              }
+            }
+            return SizedBox(
+              height: 180,
+              child: Center(
+                child: CircularProgressIndicator(color: colors.accent),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _resetFilters() {
@@ -211,65 +270,7 @@ class _ExpensePageState extends State<ExpensePage> {
             "Add Expense",
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
-          onPressed: () {
-            expenseId = null;
-            categoryId = null;
-            _categoryController.clear();
-            _dateController.clear();
-            _expenseController.clear();
-            _noteController.clear();
-            BlocProvider.of<CategoryBloc>(context).add(const FetchCategory());
-
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: colors.surface,
-              builder: (BuildContext sheetContext) {
-                return BlocBuilder<CategoryBloc, CategoryState>(
-                  builder: (context, state) {
-                    if (state is Loaded) {
-                      if (state.category.isNotEmpty) {
-                        _dateController.text =
-                            DateFormat('MMM dd yyyy').format(DateTime.now());
-                        return _buldFormFields(sheetContext, isEdit: false);
-                      } else {
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            20,
-                            20,
-                            MediaQuery.of(sheetContext).viewInsets.bottom + 28,
-                          ),
-                          child: const Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SheetHeader(title: "Add Expense"),
-                              EmptyStateCard(
-                                icon: Icons.grid_view_rounded,
-                                title: "No Categories Found",
-                                subtitle:
-                                    "Create at least one category before adding an expense.",
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-                    } else {
-                      return SizedBox(
-                        height: height * 0.25,
-                        width: width,
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                );
-              },
-            );
-          },
+          onPressed: _openAddExpenseSheet,
         ),
       ),
     );

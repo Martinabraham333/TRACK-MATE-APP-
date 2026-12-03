@@ -3,13 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_alert_box.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_button.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
-import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
-import 'package:track_mate/WORKOUT%20TRACKING/SCREENS/workout_analytics_page.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_tracker_models.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -19,674 +16,1205 @@ class WorkoutPage extends StatefulWidget {
 }
 
 class _WorkoutPageState extends State<WorkoutPage> {
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _descController = TextEditingController();
-  final TextEditingController _durationController = TextEditingController();
-
-  final TextEditingController _sessionDurationController =
-      TextEditingController();
-  final TextEditingController _sessionCountController = TextEditingController();
-  final TextEditingController _sessionNotesController = TextEditingController();
-
-  static const List<String> _workoutTypes = [
-    'Strength',
-    'Cardio',
-    'HIIT',
-    'Yoga',
-    'Flexibility',
-    'Sports',
-    'Other',
-  ];
-
   @override
   void initState() {
     super.initState();
     context.read<WorkoutBloc>().add(const LoadWorkoutsEvent());
   }
 
+  String _todayKey() => WorkoutProgressStats.formatDateKey(DateTime.now());
+
   @override
-  void dispose() {
-    _nameController.dispose();
-    _descController.dispose();
-    _durationController.dispose();
-    _sessionDurationController.dispose();
-    _sessionCountController.dispose();
-    _sessionNotesController.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
 
-  IconData _iconForType(String type) {
-    switch (type.toLowerCase()) {
-      case 'strength':
-        return Icons.fitness_center_rounded;
-      case 'cardio':
-        return Icons.directions_run_rounded;
-      case 'hiit':
-        return Icons.flash_on_rounded;
-      case 'yoga':
-        return Icons.self_improvement_rounded;
-      case 'flexibility':
-        return Icons.accessibility_new_rounded;
-      case 'sports':
-        return Icons.sports_basketball_rounded;
-      default:
-        return Icons.sports_gymnastics_rounded;
-    }
-  }
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: colors.background,
+        appBar: AppBar(
+          backgroundColor: colors.background,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+          ),
+          title: Text(
+            'Workout Tracker',
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          bottom: TabBar(
+            indicatorColor: colors.accent,
+            labelColor: colors.accent,
+            unselectedLabelColor: colors.textSecondary,
+            labelStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
+            tabs: const [
+              Tab(text: 'Today'),
+              Tab(text: 'History'),
+            ],
+          ),
+        ),
+        body: BlocConsumer<WorkoutBloc, WorkoutState>(
+          listener: (context, state) {
+            if (state is WorkoutLoaded && state.message.isNotEmpty) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(state.message)));
+            } else if (state is WorkoutError) {
+              alertBoxMessage(context, state.message);
+            }
+          },
+          builder: (context, state) {
+            if (state is WorkoutLoading || state is WorkoutInitial) {
+              return Center(
+                child: CircularProgressIndicator(color: colors.accent),
+              );
+            }
+            if (state is WorkoutError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    state.message,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.danger),
+                  ),
+                ),
+              );
+            }
+            final loaded = state as WorkoutLoaded;
 
-  void _openWorkoutFormSheet({WorkoutModel? existing}) {
-    final bool isEdit = existing != null;
-    _nameController.text = isEdit ? existing.name : '';
-    _descController.text = isEdit ? existing.description : '';
-    _durationController.text =
-        isEdit && existing.targetDuration != null
-            ? existing.targetDuration.toString()
-            : '';
-    String selectedType = isEdit ? existing.type : _workoutTypes.first;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.appColors.surface,
-      builder: (sheetContext) {
-        final colors = sheetContext.appColors;
-        final width = MediaQuery.of(sheetContext).size.width;
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+            return ResponsiveBody(
+              child: TabBarView(
                 children: [
-                  SheetHeader(
-                    title: isEdit ? "Edit Workout" : "New Workout",
-                    subtitle: "Define a workout for your daily tracking list",
-                  ),
-                  CustomTextField(
-                    controller: _nameController,
-                    hintText: "Workout Name (e.g., Push-ups, Running)",
-                    widthSize: double.infinity,
-                    icon: Icons.fitness_center_rounded,
-                  ),
-                  const SizedBox(height: 12),
-                  CustomTextField(
-                    controller: _descController,
-                    hintText: "Description (Optional)",
-                    widthSize: double.infinity,
-                    minLines: 2,
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    "Workout Type",
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _workoutTypes.map((type) {
-                      final selected = type == selectedType;
-                      return ChoiceChip(
-                        label: Text(type),
-                        selected: selected,
-                        selectedColor: colors.accent.withValues(alpha: 0.2),
-                        backgroundColor: colors.surfaceElevated,
-                        labelStyle: TextStyle(
-                          color: selected ? colors.accent : colors.textSecondary,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                          fontSize: 12.5,
-                        ),
-                        side: BorderSide(
-                          color: selected ? colors.accent : colors.border,
-                        ),
-                        onSelected: (_) =>
-                            setSheetState(() => selectedType = type),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  CustomTextField(
-                    controller: _durationController,
-                    hintText: "Target Duration in minutes (Optional)",
-                    widthSize: double.infinity,
-                    keyboardType: TextInputType.number,
-                    icon: Icons.timer_outlined,
-                  ),
-                  const SizedBox(height: 22),
-                  CustomButton(
-                    title: isEdit ? "Update Workout" : "Save Workout",
-                    width: width,
-                    ontap: () {
-                      final name = _nameController.text.trim();
-                      if (name.isEmpty) {
-                        alertBoxMessage(
-                            sheetContext, 'Please enter a workout name.');
-                        return;
-                      }
-                      final durRaw = _durationController.text.trim();
-                      int? targetDur;
-                      if (durRaw.isNotEmpty) {
-                        targetDur = int.tryParse(durRaw);
-                        if (targetDur == null || targetDur <= 0) {
-                          alertBoxMessage(
-                              sheetContext, 'Target duration must be > 0.');
-                          return;
-                        }
-                      }
-                      if (isEdit) {
-                        context.read<WorkoutBloc>().add(
-                              UpdateWorkoutEvent(
-                                id: existing.id,
-                                name: name,
-                                description: _descController.text.trim(),
-                                type: selectedType,
-                                targetDuration: targetDur,
-                              ),
-                            );
-                      } else {
-                        context.read<WorkoutBloc>().add(
-                              AddWorkoutEvent(
-                                name: name,
-                                description: _descController.text.trim(),
-                                type: selectedType,
-                                targetDuration: targetDur,
-                              ),
-                            );
-                      }
-                      Navigator.pop(sheetContext);
-                    },
-                  ),
+                  _buildTodayTab(context, loaded),
+                  _buildHistoryTab(context, loaded),
                 ],
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // TODAY TAB
+  // ---------------------------------------------------------------------------
+  Widget _buildTodayTab(BuildContext context, WorkoutLoaded state) {
+    final colors = context.appColors;
+    final hPad = AppResponsive.horizontalPadding(MediaQuery.sizeOf(context).width);
+    final today = DateTime.now();
+    final todayKey = _todayKey();
+    final workout = state.todayWorkout;
+    final details = workout?.details ?? const <WorkoutDetailItem>[];
+    final status = workout?.status ?? DailyWorkoutStatus.notStarted;
+    final totalCount = details.length;
+    final completedCount = details.where((d) => d.isCompleted).length;
+    final double overallProgress = details.isEmpty
+        ? 0.0
+        : details.fold<double>(0.0, (s, d) => s + d.progressRatio) /
+            details.length;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FintechCard(
+            gradient: colors.heroGradient,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Today's Workout",
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            DateFormat('EEE, MMM dd, yyyy').format(today),
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _StatusBadge(status: status),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SummaryMiniStat(
+                        label: 'Exercises',
+                        value: '$totalCount',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SummaryMiniStat(
+                        label: 'Completed',
+                        value: '$completedCount / $totalCount',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SummaryMiniStat(
+                        label: 'Progress',
+                        value: '${(overallProgress * 100).round()}%',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: overallProgress,
+                    minHeight: 8,
+                    backgroundColor: colors.border.withValues(alpha: 0.45),
+                    valueColor: AlwaysStoppedAnimation<Color>(colors.accent),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _openAddExerciseSheet(
+                      context,
+                      state,
+                      todayKey,
+                    ),
+                    icon: Icon(Icons.add_rounded, color: colors.onAccent),
+                    label: Text(
+                      'Add Exercise',
+                      style: TextStyle(
+                        color: colors.onAccent,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (details.isEmpty)
+            const EmptyStateCard(
+              icon: Icons.fitness_center_rounded,
+              title: 'No Exercises Added Today',
+              subtitle:
+                  'Tap Add Exercise to pick Jumping Jacks, Running, Plank, Weight Lifting, or your own custom exercise.',
+            )
+          else
+            ...details.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _SimpleExerciseCard(
+                  item: item,
+                  onUpdateProgress: () =>
+                      _openUpdateProgressDialog(context, item),
+                  onMarkComplete: () {
+                    context.read<WorkoutBloc>().add(
+                          UpdateWorkoutDetailEvent(
+                            detailId: item.id,
+                            workoutId: item.workoutId,
+                            sets: item.sets,
+                            reps: item.reps,
+                            weight: item.weight,
+                            measurementType: item.measurementType,
+                            targetValue: item.effectiveTarget,
+                            completedValue: item.effectiveTarget,
+                            isCompleted: true,
+                            isSkipped: false,
+                          ),
+                        );
+                  },
+                  onEdit: () => _openEditTargetSheet(context, item),
+                  onDelete: () async {
+                    final ok = await yes_or_no_alert(
+                      context,
+                      'Delete Exercise',
+                      'Remove ${item.exerciseName} from today\'s workout?',
+                    );
+                    if (ok == true && context.mounted) {
+                      context.read<WorkoutBloc>().add(
+                            DeleteWorkoutDetailEvent(
+                              detailId: item.id,
+                              workoutId: item.workoutId,
+                            ),
+                          );
+                    }
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // HISTORY TAB
+  // ---------------------------------------------------------------------------
+  Widget _buildHistoryTab(BuildContext context, WorkoutLoaded state) {
+    final colors = context.appColors;
+    final hPad = AppResponsive.horizontalPadding(MediaQuery.sizeOf(context).width);
+    final workouts = state.dailyWorkouts;
+
+    if (workouts.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all(hPad),
+        child: const EmptyStateCard(
+          icon: Icons.history_rounded,
+          title: 'No Workout History Yet',
+          subtitle:
+              'Exercises you add and track in Today will appear here automatically.',
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 24),
+      itemCount: workouts.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final w = workouts[index];
+        final dt = DateTime.tryParse(w.workoutDate);
+        final formattedDate = dt != null
+            ? DateFormat('EEE, MMM dd, yyyy').format(dt)
+            : w.workoutDate;
+
+        return InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _openHistoryDetailSheet(context, w, formattedDate),
+          child: FintechCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        formattedDate,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    _StatusBadge(status: w.status),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...w.details.map(
+                  (d) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          iconForExercise(d.exerciseName),
+                          size: 15,
+                          color: d.isCompleted
+                              ? colors.accent
+                              : colors.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            d.exerciseName,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          d.completedSummary,
+                          style: TextStyle(
+                            color: d.isCompleted
+                                ? colors.accent
+                                : colors.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         );
       },
     );
   }
 
-  void _openLogSessionSheet({
-    required WorkoutModel workout,
-    required DateTime selectedDate,
-    WorkoutLogModel? existingLog,
-  }) {
-    final bool isEdit = existingLog != null;
-    _sessionDurationController.text = isEdit
-        ? existingLog.durationMinutes.toString()
-        : (workout.targetDuration?.toString() ?? '30');
-    _sessionCountController.text =
-        isEdit ? existingLog.sessionsCount.toString() : '1';
-    _sessionNotesController.text = isEdit ? existingLog.notes : '';
-
-    showModalBottomSheet(
+  // ---------------------------------------------------------------------------
+  // SIMPLE 2-STEP ADD EXERCISE SHEET
+  // ---------------------------------------------------------------------------
+  void _openAddExerciseSheet(
+    BuildContext context,
+    WorkoutLoaded state,
+    String targetDate,
+  ) {
+    final colors = context.appColors;
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.appColors.surface,
-      builder: (sheetContext) {
-        final width = MediaQuery.of(sheetContext).size.width;
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => _SimpleAddExerciseSheet(
+        existingCustomExercises:
+            state.exercises.where((e) => e.isCustom).toList(),
+        onSave: ({
+          required String name,
+          required String category,
+          required bool isCustom,
+          required ExerciseMeasurementType measurementType,
+          required double targetValue,
+          required int sets,
+          required int reps,
+          required double weight,
+        }) {
+          context.read<WorkoutBloc>().add(
+                AddExerciseToWorkoutEvent(
+                  workoutDate: targetDate,
+                  exerciseName: name,
+                  exerciseCategory: category,
+                  isCustomExercise: isCustom,
+                  measurementType: measurementType,
+                  targetValue: targetValue,
+                  sets: sets,
+                  reps: reps,
+                  weight: weight,
+                ),
+              );
+        },
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // UPDATE COMPLETED PROGRESS DIALOG
+  // ---------------------------------------------------------------------------
+  Future<void> _openUpdateProgressDialog(
+    BuildContext context,
+    WorkoutDetailItem item,
+  ) async {
+    final controller = TextEditingController(
+      text: formatWorkoutNumber(item.completedValue),
+    );
+    final String unitHint = item.measurementType == ExerciseMeasurementType.setsReps
+        ? 'Completed Sets (of ${item.sets})'
+        : 'Completed ${item.measurementType.unitLabel} (Target: ${formatWorkoutNumber(item.effectiveTarget)})';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        final colors = dialogCtx.appColors;
+        return AlertDialog(
+          backgroundColor: colors.surface,
+          title: Text(
+            'Update ${item.exerciseName}',
+            style: TextStyle(color: colors.textPrimary, fontSize: 17),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SheetHeader(
-                title: isEdit
-                    ? "Edit Session • ${workout.name}"
-                    : "Log Session • ${workout.name}",
-                subtitle: DateFormat('EEEE, MMM dd, yyyy').format(selectedDate),
-              ),
-              CustomTextField(
-                controller: _sessionCountController,
-                hintText: "Sessions / Sets Count (e.g., 1)",
-                widthSize: double.infinity,
-                keyboardType: TextInputType.number,
-                icon: Icons.repeat_rounded,
-              ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                controller: _sessionDurationController,
-                hintText: "Duration in minutes (e.g., 30)",
-                widthSize: double.infinity,
-                keyboardType: TextInputType.number,
-                icon: Icons.timer_outlined,
-              ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                controller: _sessionNotesController,
-                hintText: "Notes (Optional)",
-                widthSize: double.infinity,
-                minLines: 2,
-                maxLines: 3,
-              ),
-              const SizedBox(height: 22),
-              CustomButton(
-                title: isEdit ? "Update Session" : "Record Session",
-                width: width,
-                ontap: () {
-                  final count = int.tryParse(_sessionCountController.text.trim());
-                  final dur =
-                      int.tryParse(_sessionDurationController.text.trim());
-                  if (count == null || count <= 0) {
-                    alertBoxMessage(
-                        sheetContext, 'Enter a valid session count (> 0).');
-                    return;
-                  }
-                  if (dur == null || dur < 0) {
-                    alertBoxMessage(
-                        sheetContext, 'Enter a valid duration (>= 0).');
-                    return;
-                  }
-                  if (isEdit) {
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary, fontSize: 16),
+            decoration: InputDecoration(
+              labelText: unitHint,
+              labelStyle: TextStyle(color: colors.textSecondary),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                final val = double.tryParse(controller.text.trim());
+                if (val == null || val < 0) return;
+                final reached = val >= item.effectiveTarget;
+                context.read<WorkoutBloc>().add(
+                      UpdateWorkoutDetailEvent(
+                        detailId: item.id,
+                        workoutId: item.workoutId,
+                        sets: item.sets,
+                        reps: item.reps,
+                        weight: item.weight,
+                        measurementType: item.measurementType,
+                        targetValue: item.effectiveTarget,
+                        completedValue: val,
+                        isCompleted: reached,
+                        isSkipped: false,
+                      ),
+                    );
+                Navigator.pop(dialogCtx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // EDIT TARGET SHEET
+  // ---------------------------------------------------------------------------
+  void _openEditTargetSheet(BuildContext context, WorkoutDetailItem item) {
+    final colors = context.appColors;
+    final targetCtrl =
+        TextEditingController(text: formatWorkoutNumber(item.effectiveTarget));
+    final setsCtrl = TextEditingController(text: '${item.sets}');
+    final repsCtrl = TextEditingController(text: '${item.reps}');
+    final weightCtrl =
+        TextEditingController(text: formatWorkoutNumber(item.weight));
+    final isSetsReps = item.measurementType == ExerciseMeasurementType.setsReps;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SheetHeader(
+                  title: 'Edit ${item.exerciseName}',
+                  subtitle: 'Update your target',
+                ),
+                if (isSetsReps)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: setsCtrl,
+                          keyboardType: TextInputType.number,
+                          style: TextStyle(color: colors.textPrimary),
+                          decoration: const InputDecoration(labelText: 'Sets'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: repsCtrl,
+                          keyboardType: TextInputType.number,
+                          style: TextStyle(color: colors.textPrimary),
+                          decoration: const InputDecoration(labelText: 'Reps'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: weightCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: TextStyle(color: colors.textPrimary),
+                          decoration:
+                              const InputDecoration(labelText: 'Weight (kg)'),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  TextField(
+                    controller: targetCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                    decoration: InputDecoration(
+                      labelText: 'Target (${item.measurementType.unitLabel})',
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  onPressed: () {
+                    final newSets =
+                        int.tryParse(setsCtrl.text.trim()) ?? item.sets;
+                    final newReps =
+                        int.tryParse(repsCtrl.text.trim()) ?? item.reps;
+                    final newWeight =
+                        double.tryParse(weightCtrl.text.trim()) ?? item.weight;
+                    final newTarget = isSetsReps
+                        ? newSets.toDouble()
+                        : (double.tryParse(targetCtrl.text.trim()) ??
+                            item.effectiveTarget);
                     context.read<WorkoutBloc>().add(
-                          UpdateWorkoutLogEvent(
-                            logId: existingLog.logId,
-                            durationMinutes: dur,
-                            sessionsCount: count,
-                            notes: _sessionNotesController.text.trim(),
+                          UpdateWorkoutDetailEvent(
+                            detailId: item.id,
+                            workoutId: item.workoutId,
+                            sets: newSets,
+                            reps: newReps,
+                            weight: newWeight,
+                            measurementType: item.measurementType,
+                            targetValue: newTarget,
+                            completedValue: item.completedValue,
+                            isCompleted: item.completedValue >= newTarget,
+                            isSkipped: false,
                           ),
                         );
-                  } else {
-                    context.read<WorkoutBloc>().add(
-                          LogWorkoutSessionEvent(
-                            workoutId: workout.id,
-                            date: WorkoutAnalytics.formatKey(selectedDate),
-                            durationMinutes: dur,
-                            sessionsCount: count,
-                            notes: _sessionNotesController.text.trim(),
-                          ),
-                        );
-                  }
-                  Navigator.pop(sheetContext);
-                },
-              ),
-            ],
+                    Navigator.pop(sheetCtx);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.accent,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(
+                    'Save Target',
+                    style: TextStyle(
+                      color: colors.onAccent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  Future<void> _pickDate(DateTime current) async {
+  // ---------------------------------------------------------------------------
+  // HISTORY DETAIL SHEET
+  // ---------------------------------------------------------------------------
+  void _openHistoryDetailSheet(
+    BuildContext context,
+    DailyWorkout workout,
+    String formattedDate,
+  ) {
     final colors = context.appColors;
-    final baseTheme = Theme.of(context);
-    final picked = await showDatePicker(
+    showModalBottomSheet<void>(
       context: context,
-      initialDate: current,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: baseTheme.copyWith(
-            colorScheme: baseTheme.colorScheme.copyWith(
-              primary: colors.accent,
-              onPrimary: colors.onAccent,
-              surface: colors.surface,
-              onSurface: colors.textPrimary,
+      isScrollControlled: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SheetHeader(
+                  title: formattedDate,
+                  subtitle:
+                      '${workout.status.label} • ${workout.completedCount}/${workout.totalCount} completed',
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: workout.details.length,
+                    separatorBuilder: (_, __) => Divider(
+                      color: colors.border.withValues(alpha: 0.6),
+                      height: 16,
+                    ),
+                    itemBuilder: (_, i) {
+                      final d = workout.details[i];
+                      return Row(
+                        children: [
+                          Icon(
+                            iconForExercise(d.exerciseName),
+                            color: d.isCompleted
+                                ? colors.accent
+                                : colors.textSecondary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  d.exerciseName,
+                                  style: TextStyle(
+                                    color: colors.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  'Target: ${d.targetSummary}',
+                                  style: TextStyle(
+                                    color: colors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            d.completedSummary,
+                            style: TextStyle(
+                              color: d.isCompleted
+                                  ? colors.accent
+                                  : colors.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final ok = await yes_or_no_alert(
+                      context,
+                      'Delete Workout',
+                      'Delete workout record for $formattedDate?',
+                    );
+                    if (ok == true && context.mounted) {
+                      context
+                          .read<WorkoutBloc>()
+                          .add(DeleteDailyWorkoutEvent(workout.id));
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                    }
+                  },
+                  icon: Icon(Icons.delete_outline_rounded, color: colors.danger),
+                  label: Text(
+                    'Delete Workout',
+                    style: TextStyle(color: colors.danger),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: colors.border),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            dialogTheme: DialogThemeData(backgroundColor: colors.surface),
           ),
-          child: child!,
         );
       },
     );
-    if (picked != null && mounted) {
-      context.read<WorkoutBloc>().add(SelectWorkoutDateEvent(picked));
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SIMPLE 2-STEP ADD EXERCISE SHEET WIDGET
+// -----------------------------------------------------------------------------
+typedef _SaveExerciseCallback = void Function({
+  required String name,
+  required String category,
+  required bool isCustom,
+  required ExerciseMeasurementType measurementType,
+  required double targetValue,
+  required int sets,
+  required int reps,
+  required double weight,
+});
+
+class _SimpleAddExerciseSheet extends StatefulWidget {
+  final List<ExerciseItem> existingCustomExercises;
+  final _SaveExerciseCallback onSave;
+
+  const _SimpleAddExerciseSheet({
+    required this.existingCustomExercises,
+    required this.onSave,
+  });
+
+  @override
+  State<_SimpleAddExerciseSheet> createState() =>
+      _SimpleAddExerciseSheetState();
+}
+
+class _SimpleAddExerciseSheetState extends State<_SimpleAddExerciseSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _customNameController = TextEditingController();
+  final TextEditingController _targetController = TextEditingController();
+  final TextEditingController _setsController = TextEditingController(text: '3');
+  final TextEditingController _repsController = TextEditingController(text: '12');
+  final TextEditingController _weightController =
+      TextEditingController(text: '10');
+
+  String? _selectedName;
+  String _selectedCategory = 'Other';
+  bool _isCustomMode = false;
+  List<ExerciseMeasurementType> _allowedTypes = [ExerciseMeasurementType.reps];
+  ExerciseMeasurementType _selectedType = ExerciseMeasurementType.reps;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _customNameController.dispose();
+    _targetController.dispose();
+    _setsController.dispose();
+    _repsController.dispose();
+    _weightController.dispose();
+    super.dispose();
+  }
+
+  void _selectPreset(ExercisePresetSpec preset) {
+    setState(() {
+      _selectedName = preset.name;
+      _selectedCategory = preset.defaultCategory;
+      _isCustomMode = false;
+      _allowedTypes = preset.allowedMeasurements;
+      _selectedType = preset.allowedMeasurements.first;
+      _targetController.text = formatWorkoutNumber(preset.defaultTarget);
+    });
+  }
+
+  void _selectSavedCustom(ExerciseItem item) {
+    setState(() {
+      _selectedName = item.name;
+      _selectedCategory = item.category;
+      _isCustomMode = false;
+      _allowedTypes = ExerciseMeasurementType.values;
+      _selectedType = ExerciseMeasurementType.reps;
+      _targetController.text = '20';
+    });
+  }
+
+  void _selectCustomMode() {
+    setState(() {
+      _selectedName = 'Custom Exercise';
+      _selectedCategory = 'Other';
+      _isCustomMode = true;
+      _allowedTypes = ExerciseMeasurementType.values;
+      _selectedType = ExerciseMeasurementType.reps;
+      _targetController.text = '20';
+    });
+  }
+
+  void _submit() {
+    final name = _isCustomMode
+        ? _customNameController.text.trim()
+        : (_selectedName ?? '').trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an exercise name')),
+      );
+      return;
     }
+
+    final sets = int.tryParse(_setsController.text.trim()) ?? 3;
+    final reps = int.tryParse(_repsController.text.trim()) ?? 10;
+    final weight = double.tryParse(_weightController.text.trim()) ?? 0.0;
+    final targetVal = _selectedType == ExerciseMeasurementType.setsReps
+        ? sets.toDouble()
+        : (double.tryParse(_targetController.text.trim()) ?? 0.0);
+
+    if (targetVal <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid target')),
+      );
+      return;
+    }
+
+    widget.onSave(
+      name: name,
+      category: _selectedCategory,
+      isCustom: _isCustomMode,
+      measurementType: _selectedType,
+      targetValue: targetVal,
+      sets: sets,
+      reps: reps,
+      weight: weight,
+    );
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final width = MediaQuery.of(context).size.width;
+    final query = _searchController.text.trim().toLowerCase();
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        backgroundColor: colors.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          18,
+          12,
+          18,
+          MediaQuery.of(context).viewInsets.bottom + 20,
         ),
-        title: Text(
-          "Workout Tracker",
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: "Workout Analytics",
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const WorkoutAnalyticsPage(),
-                ),
-              );
-            },
-            icon: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                Icons.bar_chart_rounded,
-                color: colors.accent,
-                size: 20,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: BlocBuilder<WorkoutBloc, WorkoutState>(
-        builder: (context, state) {
-          if (state is WorkoutLoading || state is WorkoutInitial) {
-            return Center(
-              child: CircularProgressIndicator(color: colors.accent),
-            );
-          }
-          if (state is WorkoutError) {
-            return EmptyStateCard(
-              icon: Icons.error_outline_rounded,
-              title: "Workout Error",
-              subtitle: state.message,
-            );
-          }
-          final loaded = state as WorkoutLoaded;
-          final selectedDate = loaded.selectedDate;
-          final selectedKey = WorkoutAnalytics.formatKey(selectedDate);
-          final today = WorkoutAnalytics.dateOnly(DateTime.now());
-          final bool isFuture = selectedDate.isAfter(today);
-          final DayWorkoutStatus dayStatus = isFuture
-              ? DayWorkoutStatus.upcoming
-              : (loaded.analytics.dayStatusMap[selectedKey] ??
-                  DayWorkoutStatus.missed);
-
-          final int daySessions = loaded.selectedDateLogs
-              .fold<int>(0, (s, l) => s + l.sessionsCount);
-          final int dayDuration = loaded.selectedDateLogs
-              .fold<int>(0, (s, l) => s + l.durationMinutes);
-
-          final (String statusLabel, Color statusColor) = switch (dayStatus) {
-            DayWorkoutStatus.completed => ("Completed", colors.accent),
-            DayWorkoutStatus.partial => ("Partial", colors.warning),
-            DayWorkoutStatus.missed => ("Missed", colors.danger),
-            DayWorkoutStatus.upcoming => ("Upcoming", colors.accentCyan),
-          };
-
-          return ResponsiveBody(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(width * 0.04, 8, width * 0.04, 96),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Date Navigation Bar
-                FintechCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  borderRadius: 16,
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: () {
-                          context.read<WorkoutBloc>().add(
-                                SelectWorkoutDateEvent(
-                                  selectedDate.subtract(const Duration(days: 1)),
-                                ),
-                              );
-                        },
-                        icon: Icon(
-                          Icons.chevron_left_rounded,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => _pickDate(selectedDate),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.calendar_today_rounded,
-                                size: 15,
-                                color: colors.accent,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                selectedKey == WorkoutAnalytics.formatKey(today)
-                                    ? "Today • ${DateFormat('MMM dd').format(selectedDate)}"
-                                    : DateFormat('EEE, MMM dd yyyy')
-                                        .format(selectedDate),
-                                style: TextStyle(
-                                  color: colors.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          context.read<WorkoutBloc>().add(
-                                SelectWorkoutDateEvent(
-                                  selectedDate.add(const Duration(days: 1)),
-                                ),
-                              );
-                        },
-                        icon: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Daily Summary Card
-                FintechCard(
-                  gradient: colors.heroGradient,
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            "Daily Summary",
-                            style: TextStyle(
-                              color: colors.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Text(
-                              statusLabel,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _DailyStat(
-                              label: "Sessions",
-                              value: "$daySessions",
-                              color: colors.accent,
-                            ),
-                          ),
-                          Expanded(
-                            child: _DailyStat(
-                              label: "Duration",
-                              value: "$dayDuration min",
-                              color: colors.accentCyan,
-                            ),
-                          ),
-                          Expanded(
-                            child: _DailyStat(
-                              label: "Streak",
-                              value: "${loaded.analytics.currentStreak}d",
-                              color: colors.warning,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // My Workouts Checklist
-                Row(
-                  children: [
-                    Text(
-                      "My Workouts",
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      "${loaded.workouts.length} routines",
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (loaded.workouts.isEmpty)
-                  const EmptyStateCard(
-                    icon: Icons.fitness_center_rounded,
-                    title: "No Workouts Yet",
-                    subtitle:
-                        "Tap Add Workout below to create your daily workout routines.",
-                  )
-                else
-                  for (final w in loaded.workouts) ...[
-                    _buildWorkoutCard(
-                      context,
-                      workout: w,
-                      logs: loaded.selectedDateLogs
-                          .where((l) => l.workoutId == w.id)
-                          .toList(),
-                      selectedDate: selectedDate,
-                      isFuture: isFuture,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-
-                if (loaded.selectedDateLogs.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    "Recorded Sessions",
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  for (final log in loaded.selectedDateLogs) ...[
-                    _buildSessionLogCard(context, log, loaded.workouts),
-                    const SizedBox(height: 8),
-                  ],
-                ],
-              ],
-            ),
-            ),
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: colors.accent,
-        foregroundColor: colors.onAccent,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          "Add Workout",
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        onPressed: () => _openWorkoutFormSheet(),
+        child: _selectedName == null
+            ? _buildStep1Select(colors, query)
+            : _buildStep2Target(colors),
       ),
     );
   }
 
-  Widget _buildWorkoutCard(
-    BuildContext context, {
-    required WorkoutModel workout,
-    required List<WorkoutLogModel> logs,
-    required DateTime selectedDate,
-    required bool isFuture,
-  }) {
+  Widget _buildStep1Select(AppThemeColors colors, String query) {
+    final presets = kSimpleExercisePresets
+        .where((p) => query.isEmpty || p.name.toLowerCase().contains(query))
+        .toList();
+    final customs = widget.existingCustomExercises
+        .where((c) => query.isEmpty || c.name.toLowerCase().contains(query))
+        .toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetHeader(
+          title: 'Select Exercise',
+          subtitle: 'Choose an exercise to add to today\'s workout',
+        ),
+        TextField(
+          controller: _searchController,
+          onChanged: (_) => setState(() {}),
+          style: TextStyle(color: colors.textPrimary),
+          decoration: InputDecoration(
+            hintText: 'Search exercise...',
+            hintStyle: TextStyle(color: colors.textMuted),
+            prefixIcon: Icon(Icons.search_rounded, color: colors.textSecondary),
+            filled: true,
+            fillColor: colors.background,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.border),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 330),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ...presets.map(
+                (p) => ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: colors.accent.withValues(alpha: 0.14),
+                    child: Icon(p.icon, color: colors.accent, size: 20),
+                  ),
+                  title: Text(
+                    p.name,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  onTap: () => _selectPreset(p),
+                ),
+              ),
+              ...customs.map(
+                (c) => ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: colors.accentCyan.withValues(alpha: 0.14),
+                    child: Icon(
+                      Icons.fitness_center_rounded,
+                      color: colors.accentCyan,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    c.name,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Custom',
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  onTap: () => _selectSavedCustom(c),
+                ),
+              ),
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: colors.warning.withValues(alpha: 0.16),
+                  child: Icon(Icons.add_rounded, color: colors.warning),
+                ),
+                title: Text(
+                  'Custom Exercise',
+                  style: TextStyle(
+                    color: colors.warning,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  'Add your own exercise name & target',
+                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.warning,
+                ),
+                onTap: _selectCustomMode,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2Target(AppThemeColors colors) {
+    final isSetsReps = _selectedType == ExerciseMeasurementType.setsReps;
+    final String fieldLabel;
+    if (_selectedName?.toLowerCase() == 'skipping' &&
+        _selectedType == ExerciseMeasurementType.reps) {
+      fieldLabel = 'Number of jumps';
+    } else {
+      fieldLabel = 'Target ${_selectedType.displayLabel}';
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => setState(() => _selectedName = null),
+              icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+            ),
+            Expanded(
+              child: Text(
+                _isCustomMode ? 'Custom Exercise' : _selectedName!,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_isCustomMode) ...[
+          TextField(
+            controller: _customNameController,
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary, fontSize: 16),
+            decoration: const InputDecoration(
+              labelText: 'Exercise Name',
+              hintText: 'e.g., Burpees',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_allowedTypes.length > 1) ...[
+          Text(
+            'Measurement',
+            style: TextStyle(
+              color: colors.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: _allowedTypes.map((t) {
+              final selected = _selectedType == t;
+              final chipLabel =
+                  (_selectedName?.toLowerCase() == 'skipping' &&
+                          t == ExerciseMeasurementType.reps)
+                      ? 'Jumps'
+                      : t.displayLabel;
+              return ChoiceChip(
+                showCheckmark: false,
+                label: Text(chipLabel),
+                selected: selected,
+                selectedColor: colors.accent.withValues(alpha: 0.18),
+                labelStyle: TextStyle(
+                  color: selected ? colors.accent : colors.textSecondary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                onSelected: (_) => setState(() => _selectedType = t),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (isSetsReps)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _setsController,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                  decoration: const InputDecoration(labelText: 'Sets'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _repsController,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                  decoration: const InputDecoration(labelText: 'Reps'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _weightController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                  decoration: const InputDecoration(labelText: 'Weight (kg)'),
+                ),
+              ),
+            ],
+          )
+        else
+          TextField(
+            controller: _targetController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            autofocus: !_isCustomMode,
+            style: TextStyle(color: colors.textPrimary, fontSize: 18),
+            decoration: InputDecoration(labelText: fieldLabel),
+          ),
+        const SizedBox(height: 20),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accent,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            'Save Exercise',
+            style: TextStyle(
+              color: colors.onAccent,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SIMPLE REUSABLE WIDGETS
+// -----------------------------------------------------------------------------
+class _SimpleExerciseCard extends StatelessWidget {
+  final WorkoutDetailItem item;
+  final VoidCallback onUpdateProgress;
+  final VoidCallback onMarkComplete;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _SimpleExerciseCard({
+    required this.item,
+    required this.onUpdateProgress,
+    required this.onMarkComplete,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.appColors;
-    final sessionsToday = logs.fold<int>(0, (s, l) => s + l.sessionsCount);
-    final minutesToday = logs.fold<int>(0, (s, l) => s + l.durationMinutes);
-    final bool done = sessionsToday > 0;
+    final progress = item.progressRatio;
 
     return FintechCard(
       padding: const EdgeInsets.all(14),
-      borderRadius: 18,
+      borderColor: item.isCompleted
+          ? colors.accent.withValues(alpha: 0.45)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: (done ? colors.accent : colors.accentSecondary)
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(13),
-                ),
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: (item.isCompleted
+                        ? colors.accent
+                        : colors.accentCyan)
+                    .withValues(alpha: 0.14),
                 child: Icon(
-                  _iconForType(workout.type),
-                  color: done ? colors.accent : colors.accentSecondary,
-                  size: 21,
+                  iconForExercise(item.exerciseName),
+                  color: item.isCompleted ? colors.accent : colors.accentCyan,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 12),
@@ -695,9 +1223,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      workout.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      item.exerciseName,
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontSize: 15.5,
@@ -706,188 +1232,143 @@ class _WorkoutPageState extends State<WorkoutPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      workout.targetDuration != null
-                          ? "${workout.type} • Target ${workout.targetDuration} min"
-                          : workout.type,
+                      'Target: ${item.targetSummary}',
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    Text(
+                      'Completed: ${item.completedSummary}',
+                      style: TextStyle(
+                        color: item.isCompleted
+                            ? colors.accent
+                            : colors.textPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
               ),
-              if (!isFuture)
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.accent.withValues(alpha: 0.16),
-                    foregroundColor: colors.accent,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              IconButton(
+                tooltip: 'Edit',
+                onPressed: onEdit,
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 19,
+                  color: colors.textSecondary,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Delete',
+                onPressed: onDelete,
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  size: 19,
+                  color: colors.danger,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: colors.border.withValues(alpha: 0.45),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                item.isCompleted ? colors.accent : colors.accentCyan,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onUpdateProgress,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: colors.border),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: () => _openLogSessionSheet(
-                    workout: workout,
-                    selectedDate: selectedDate,
-                  ),
-                  icon: Icon(
-                    done ? Icons.add_rounded : Icons.check_rounded,
-                    size: 16,
-                  ),
-                  label: Text(
-                    done ? "Log" : "Done",
-                    style: const TextStyle(
+                  child: Text(
+                    'Update Progress',
+                    style: TextStyle(
+                      color: colors.textPrimary,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert_rounded, color: colors.textSecondary),
-                color: colors.surface,
-                onSelected: (value) async {
-                  if (value == 'edit') {
-                    _openWorkoutFormSheet(existing: workout);
-                  } else if (value == 'delete') {
-                    final confirm = await yes_or_no_alert(
-                      context,
-                      "Delete Workout",
-                      "Delete '${workout.name}' and its recorded sessions?",
-                    );
-                    if (confirm == true && context.mounted) {
-                      context
-                          .read<WorkoutBloc>()
-                          .add(DeleteWorkoutEvent(workout.id));
-                    }
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text("Edit")),
-                  const PopupMenuItem(value: 'delete', child: Text("Delete")),
-                ],
               ),
+              if (!item.isCompleted) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: onMarkComplete,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'Mark Complete',
+                      style: TextStyle(
+                        color: colors.onAccent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-          if (workout.description.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              workout.description,
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 12.5,
-              ),
-            ),
-          ],
-          if (done) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                "Completed: $sessionsToday session(s) • $minutesToday min",
-                style: TextStyle(
-                  color: colors.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
+}
 
-  Widget _buildSessionLogCard(
-    BuildContext context,
-    WorkoutLogModel log,
-    List<WorkoutModel> workouts,
-  ) {
+class _SummaryMiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _SummaryMiniStat({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.appColors;
-    final parsedTime = DateTime.tryParse(log.completedAt);
-    final timeLabel = parsedTime != null
-        ? DateFormat('hh:mm a').format(parsedTime)
-        : log.completedAt;
-    final matchingWorkout = workouts.firstWhere(
-      (w) => w.id == log.workoutId,
-      orElse: () => WorkoutModel(
-        id: log.workoutId,
-        name: log.workoutName,
-        description: '',
-        type: log.workoutType,
-        targetDuration: log.durationMinutes,
-        createdAt: '',
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border.withValues(alpha: 0.8)),
       ),
-    );
-
-    return FintechCard(
-      padding: const EdgeInsets.all(13),
-      borderRadius: 16,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.check_circle_rounded, color: colors.accent, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "${log.workoutName} • ${log.sessionsCount}x (${log.durationMinutes} min)",
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  log.notes.isNotEmpty
-                      ? "$timeLabel • ${log.notes}"
-                      : "Recorded at $timeLabel",
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
+          Text(
+            label,
+            style: TextStyle(
+              color: colors.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          IconButton(
-            onPressed: () => _openLogSessionSheet(
-              workout: matchingWorkout,
-              selectedDate: DateTime.tryParse(log.date) ?? DateTime.now(),
-              existingLog: log,
-            ),
-            icon: Icon(
-              Icons.edit_outlined,
-              color: colors.accentCyan,
-              size: 18,
-            ),
-          ),
-          IconButton(
-            onPressed: () async {
-              final confirm = await yes_or_no_alert(
-                context,
-                "Remove Session",
-                "Remove this recorded workout session?",
-              );
-              if (confirm == true && context.mounted) {
-                context
-                    .read<WorkoutBloc>()
-                    .add(DeleteWorkoutLogEvent(log.logId));
-              }
-            },
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              color: colors.danger,
-              size: 18,
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -896,41 +1377,44 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 }
 
-class _DailyStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
+class _StatusBadge extends StatelessWidget {
+  final DailyWorkoutStatus status;
 
-  const _DailyStat({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _StatusBadge({required this.status});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: colors.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-          ),
+    final Color color;
+    switch (status) {
+      case DailyWorkoutStatus.completed:
+        color = colors.accent;
+        break;
+      case DailyWorkoutStatus.partial:
+        color = colors.warning;
+        break;
+      case DailyWorkoutStatus.unfinished:
+        color = colors.accentCyan;
+        break;
+      case DailyWorkoutStatus.notStarted:
+        color = colors.textSecondary;
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status.label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
         ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            color: color,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
