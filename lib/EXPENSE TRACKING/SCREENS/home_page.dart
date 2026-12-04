@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/monthly_expense_calendar_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/predicted_expense_breakdown_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custome_appbar.dart';
@@ -247,6 +248,17 @@ class _Home_PageState extends State<Home_Page> {
                           value: "₹${_formatAmount(monthExp)}",
                           icon: Icons.calendar_month_rounded,
                           tint: colors.accentSecondary,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MonthlyExpenseCalendarPage(
+                                  initialMonth: monthVar.toString(),
+                                  initialYear: yearVar.toString(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -280,6 +292,17 @@ class _Home_PageState extends State<Home_Page> {
                           value: "₹${_formatAmount(monthExp)}",
                           icon: Icons.calendar_month_rounded,
                           tint: colors.accentCyan,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MonthlyExpenseCalendarPage(
+                                  initialMonth: monthVar.toString(),
+                                  initialYear: yearVar.toString(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -730,6 +753,14 @@ class _MiniMetricTile extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onTap != null) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.textSecondary,
+                  size: 16,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
