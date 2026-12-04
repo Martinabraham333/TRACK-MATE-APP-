@@ -24,40 +24,49 @@ class ScheduledReminderPlan {
   });
 }
 
-/// Pure scheduling and completion logic for Track Mate's 5-slot daily reminders.
+/// Pure scheduling and completion logic for Track Mate's hourly-staggered
+/// daily module reminders.
 class NotificationPlanner {
   static const int scheduleHorizonDays = 2;
 
-  static const Map<NotificationModule, List<String>> _messages = {
-    NotificationModule.expense: [
-      "Have you recorded today's expenses?",
-      'Take a moment to update your daily spending.',
-      "Have you recorded today's expenses?",
-      'Take a moment to update your daily spending.',
-      "Have you recorded today's expenses?",
-    ],
-    NotificationModule.workout: [
-      "Time to move! Have you completed today's workout?",
-      "Your fitness journey continues. Don't miss today's workout!",
-      "Time to move! Have you completed today's workout?",
-      "Your fitness journey continues. Don't miss today's workout!",
-      "Your fitness journey continues. Don't miss today's workout!",
-    ],
-    NotificationModule.diary: [
-      "Your day deserves a memory. Write today's diary.",
-      "Take a few minutes to capture today's thoughts.",
-      "Your day deserves a memory. Write today's diary.",
-      "Take a few minutes to capture today's thoughts.",
-      "Your day deserves a memory. Write today's diary.",
-    ],
-    NotificationModule.notes: [
-      'Any important thoughts to save today?',
-      "Don't forget to capture your ideas in Quick Notes.",
-      'Any important thoughts to save today?',
-      "Don't forget to capture your ideas in Quick Notes.",
-      'Any important thoughts to save today?',
-    ],
+  static const Map<NotificationModule, String> _modulePrompts = {
+    NotificationModule.expense: "Have you recorded today's expenses?",
+    NotificationModule.workout: 'Ready to complete your daily workout?',
+    NotificationModule.diary: 'Take a moment to write about your day.',
+    NotificationModule.notes: 'Anything important to note today?',
   };
+
+  static ReminderSlot slotForModule(NotificationModule module) =>
+      kDailyReminderSlots[module.index];
+
+  static String greetingPrefix({
+    required int hour,
+    String nickname = '',
+  }) {
+    final period = hour < 12
+        ? 'Good morning'
+        : hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
+    final cleanName = nickname.trim();
+    if (cleanName.isEmpty) {
+      return '$period!';
+    }
+    return '$period, $cleanName!';
+  }
+
+  static String promptForModule(NotificationModule module) =>
+      _modulePrompts[module]!;
+
+  static String personalizedMessage({
+    required NotificationModule module,
+    required int hour,
+    String nickname = '',
+  }) {
+    final greeting = greetingPrefix(hour: hour, nickname: nickname);
+    final prompt = promptForModule(module);
+    return '$greeting $prompt';
+  }
 
   static String titleForModule(NotificationModule module) {
     switch (module) {
@@ -160,9 +169,11 @@ class NotificationPlanner {
   }
 
   static List<int> idsForDate(NotificationModule module, DateTime localDate) {
+    // Include legacy slot indices 0..4 so any previously scheduled simultaneous
+    // alarms are cleanly cancelled when upgrading or rescheduling.
     return [
-      for (final slot in kDailyReminderSlots)
-        notificationId(module, localDate, slot.index),
+      for (int slotIndex = 0; slotIndex < 5; slotIndex++)
+        notificationId(module, localDate, slotIndex),
     ];
   }
 
@@ -178,16 +189,18 @@ class NotificationPlanner {
   }
 
   /// Builds the exact set of future notifications to schedule over a 2-day
-  /// horizon (today's remaining slots + tomorrow's full day).
+  /// horizon (today's remaining slots + tomorrow's full day), distributing the
+  /// 4 modules across separate 1-hour-spaced slots.
   ///
   /// - Never schedules past slots from earlier today (avoids missed-slot bursts).
-  /// - Skips today's slots for any completed or disabled module.
+  /// - Skips today's slot for any completed or disabled module.
   /// - Schedules tomorrow's slots for enabled modules so reminders resume on
   ///   the next local calendar day even if the app stays closed.
   static List<ScheduledReminderPlan> buildSchedulePlan({
     required DateTime now,
     required NotificationPreferences prefs,
     required NotificationCompletionStatus completion,
+    String nickname = '',
   }) {
     final plan = <ScheduledReminderPlan>[];
     final baseDate = DateTime(now.year, now.month, now.day);
@@ -199,29 +212,31 @@ class NotificationPlanner {
         if (!prefs.isModuleEnabled(module)) continue;
         if (dayOffset == 0 && completion.isCompleted(module)) continue;
 
-        for (final slot in kDailyReminderSlots) {
-          final scheduled = DateTime(
-            targetDate.year,
-            targetDate.month,
-            targetDate.day,
-            slot.hour,
-            slot.minute,
-          );
-          if (!scheduled.isAfter(now)) continue;
+        final slot = slotForModule(module);
+        final scheduled = DateTime(
+          targetDate.year,
+          targetDate.month,
+          targetDate.day,
+          slot.hour,
+          slot.minute,
+        );
+        if (!scheduled.isAfter(now)) continue;
 
-          final messages = _messages[module]!;
-          plan.add(
-            ScheduledReminderPlan(
-              id: notificationId(module, targetDate, slot.index),
+        plan.add(
+          ScheduledReminderPlan(
+            id: notificationId(module, targetDate, slot.index),
+            module: module,
+            slot: slot,
+            scheduledLocal: scheduled,
+            title: titleForModule(module),
+            body: personalizedMessage(
               module: module,
-              slot: slot,
-              scheduledLocal: scheduled,
-              title: titleForModule(module),
-              body: messages[slot.index % messages.length],
-              payload: module.name,
+              hour: slot.hour,
+              nickname: nickname,
             ),
-          );
-        }
+            payload: module.name,
+          ),
+        );
       }
     }
 

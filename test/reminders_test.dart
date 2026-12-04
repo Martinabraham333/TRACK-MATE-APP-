@@ -252,9 +252,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Reminders'), findsOneWidget);
-      expect(find.text('No Reminders Here'), findsOneWidget);
+      expect(find.text('Calendar & Reminders'), findsOneWidget);
+      expect(find.text('Calendar'), findsOneWidget);
+      expect(find.text('List'), findsOneWidget);
       expect(find.text('Add Reminder'), findsOneWidget);
+
+      await tester.tap(find.text('List'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('No Reminders Here'), findsOneWidget);
 
       await tester.tap(find.text('Add Reminder'));
       await tester.pump();

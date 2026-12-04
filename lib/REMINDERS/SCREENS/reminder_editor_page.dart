@@ -12,8 +12,9 @@ import 'package:track_mate/REMINDERS/MODELS/reminder_model.dart';
 
 class ReminderEditorPage extends StatefulWidget {
   final ReminderModel? existing;
+  final DateTime? initialDate;
 
-  const ReminderEditorPage({super.key, this.existing});
+  const ReminderEditorPage({super.key, this.existing, this.initialDate});
 
   @override
   State<ReminderEditorPage> createState() => _ReminderEditorPageState();
@@ -43,11 +44,16 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
       _soundName = existing.soundName;
       _isCompleted = existing.isCompleted;
     } else {
-      final defaultTime = DateTime.now().add(const Duration(hours: 1));
-      _selectedDate =
-          DateTime(defaultTime.year, defaultTime.month, defaultTime.day);
-      _selectedTime =
-          TimeOfDay(hour: defaultTime.hour, minute: defaultTime.minute);
+      final now = DateTime.now();
+      final defaultTime = now.add(const Duration(hours: 1));
+      final baseDate = widget.initialDate ?? defaultTime;
+      _selectedDate = DateTime(baseDate.year, baseDate.month, baseDate.day);
+      final isToday = _selectedDate.year == now.year &&
+          _selectedDate.month == now.month &&
+          _selectedDate.day == now.day;
+      _selectedTime = isToday
+          ? TimeOfDay(hour: defaultTime.hour, minute: defaultTime.minute)
+          : const TimeOfDay(hour: 9, minute: 0);
       _soundName = kReminderSounds.first.resourceName;
       _isCompleted = false;
       _loadDefaultSound();

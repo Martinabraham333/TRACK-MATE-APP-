@@ -62,6 +62,8 @@ class NotificationService {
   static const _keyVibration = 'notif_vibration_enabled';
   static const _keyPersonalReminderSound = 'notif_personal_reminder_sound';
   static const _keyLastSyncedDate = 'notif_last_synced_date';
+  static const _keyProfileNickname = 'profile_nickname';
+  static const _keyProfileFullName = 'profile_full_name';
 
   static const MethodChannel _soundPreviewChannel =
       MethodChannel('com.example.track_mate/sound_preview');
@@ -474,6 +476,15 @@ class NotificationService {
     return next;
   }
 
+  Future<String> _loadSavedNickname([SharedPreferences? shared]) async {
+    final prefs = shared ?? await SharedPreferences.getInstance();
+    final nick = (prefs.getString(_keyProfileNickname) ?? '').trim();
+    if (nick.isNotEmpty) return nick;
+    final full = (prefs.getString(_keyProfileFullName) ?? '').trim();
+    if (full.isEmpty) return '';
+    return full.split(RegExp(r'\s+')).first;
+  }
+
   Future<void> _performSync({
     required ExpenseRepository expenseRepo,
     required WorkoutRepository workoutRepo,
@@ -488,6 +499,7 @@ class NotificationService {
     final todayIso = DateFormat('yyyy-MM-dd').format(now);
     final shared = await SharedPreferences.getInstance();
     await shared.setString(_keyLastSyncedDate, todayIso);
+    final nickname = await _loadSavedNickname(shared);
 
     if (!_initialized) return;
 
@@ -505,6 +517,7 @@ class NotificationService {
       now: now,
       prefs: prefs,
       completion: completion,
+      nickname: nickname,
     );
     final plannedIds = plan.map((p) => p.id).toSet();
 
@@ -529,16 +542,13 @@ class NotificationService {
     NotificationPreferences prefs,
     AndroidScheduleMode scheduleMode,
   ) async {
-    final tzDate = tz.TZDateTime(
+    final tzDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
       tz.local,
-      item.scheduledLocal.year,
-      item.scheduledLocal.month,
-      item.scheduledLocal.day,
-      item.scheduledLocal.hour,
-      item.scheduledLocal.minute,
+      item.scheduledLocal.millisecondsSinceEpoch,
     );
     final details = _notificationDetailsForModule(item.module, prefs);
     try {
+      await _plugin.cancel(item.id);
       await _plugin.zonedSchedule(
         item.id,
         item.title,
@@ -560,20 +570,16 @@ class NotificationService {
     if (!_initialized) return;
     final prefs = await loadPreferences();
     await ensureNotificationChannels(prefs);
+    final nickname = await _loadSavedNickname();
 
     final details = _notificationDetailsForModule(module, prefs);
     final id = 900 + module.index + 1;
     final title = NotificationPlanner.titleForModule(module);
-    final body = switch (module) {
-      NotificationModule.expense =>
-        "Test: Have you recorded today's expenses?",
-      NotificationModule.workout =>
-        "Test: Time to move! Have you completed today's workout?",
-      NotificationModule.diary =>
-        "Test: Your day deserves a memory. Write today's diary.",
-      NotificationModule.notes =>
-        'Test: Any important thoughts to save today?',
-    };
+    final body = NotificationPlanner.personalizedMessage(
+      module: module,
+      hour: DateTime.now().hour,
+      nickname: nickname,
+    );
 
     await _plugin.show(
       id,
@@ -738,9 +744,13 @@ class NotificationService {
       }
 
       final prefs = await loadPreferences();
-      if (!prefs.isModuleEnabled(module)) return;
+      if (!prefs.isModuleEnabled(module)) {
+        await cancelTodayModuleReminders(module);
+        return;
+      }
 
       final now = DateTime.now();
+      final nickname = await _loadSavedNickname();
       final completion = NotificationCompletionStatus(
         expenseCompleted: module != NotificationModule.expense,
         workoutCompleted: module != NotificationModule.workout,
@@ -751,6 +761,7 @@ class NotificationService {
         now: now,
         prefs: prefs,
         completion: completion,
+        nickname: nickname,
       ).where((p) => p.module == module);
 
       final scheduleMode = await _resolveAndroidScheduleMode();
