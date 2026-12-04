@@ -19,13 +19,20 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     on<DeleteExpense>(_deleteExpense);
     on<FilterExpense>(_filterExpense);
     on<FilterExpenseByDate>(_filterExpenseByDate);
+    on<FilterExpenseByRange>(_filterExpenseByRange);
   }
 
   _addExpense(AddExpense event, Emitter<ExpenseState> state) async {
     emit(const ExpenseState.loading());
     try {
       await repository.addExpense(
-          event.expense, event.date, event.category_id, event.note);
+        event.expense,
+        event.date,
+        event.category_id,
+        event.note,
+        event.title,
+        event.accountId,
+      );
       await _syncExpenseReminders();
       await _emitRefreshedMonthState(state);
     } catch (e) {
@@ -118,7 +125,14 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
     emit(const ExpenseState.loading());
     try {
       await repository.updateExpense(
-          event.expense_Id, event.expense, event.date, event.category_id, event.note);
+        event.expense_Id,
+        event.expense,
+        event.date,
+        event.category_id,
+        event.note,
+        event.title,
+        event.accountId,
+      );
       await _syncExpenseReminders();
       await _emitRefreshedMonthState(state);
     } catch (e) {
@@ -191,6 +205,50 @@ class ExpenseBloc extends Bloc<ExpenseEvent, ExpenseState> {
       eachDayTotalExpenseList,
       false,
     ));
+  }
+
+  _filterExpenseByRange(
+      FilterExpenseByRange event, Emitter<ExpenseState> state) async {
+    emit(const ExpenseState.loading());
+    try {
+      final all = await repository.fetchExpense();
+      final s = DateTime(event.start.year, event.start.month, event.start.day);
+      final e = DateTime(event.end.year, event.end.month, event.end.day);
+      final lower = s.isAfter(e) ? e : s;
+      final upper = s.isAfter(e) ? s : e;
+      final formatter = DateFormat('MMM dd yyyy');
+      final filtered = <ExpenseModel>[];
+      double rangeTotal = 0.0;
+
+      for (final item in all) {
+        try {
+          final parsed = formatter.parseStrict(item.val3.toString().trim());
+          final d = DateTime(parsed.year, parsed.month, parsed.day);
+          if (!d.isBefore(lower) && !d.isAfter(upper)) {
+            filtered.add(item);
+            rangeTotal += double.tryParse(item.val2.toString()) ?? 0.0;
+          }
+        } catch (_) {}
+      }
+
+      final eachDayTotalExpenseList = await calculatingEachDayExpense(filtered);
+      final expensedataModified =
+          await modifyingExpenseList(filtered, eachDayTotalExpenseList);
+
+      emit(ExpenseState.loaded(
+        '',
+        expensedataModified,
+        rangeTotal,
+        0.0,
+        [],
+        0.0,
+        0.0,
+        eachDayTotalExpenseList,
+        false,
+      ));
+    } catch (e) {
+      emit(const ExpenseState.error('Error while filtering expense range'));
+    }
   }
 
   _filterExpense(FilterExpense event, Emitter<ExpenseState> state) async {
@@ -372,6 +430,9 @@ modifyingExpenseList(Expensedata, eachDayTotalExpenseList) {
           "CATEG_ID": element.val4,
           "CATEG_NAME": element.val5,
           "NOTE": element.note,
+          "TITLE": element.title,
+          "ACCOUNT_ID": element.accountId,
+          "ACCOUNT_NAME": element.accountName,
           "DAY_EXPENSE": item['EXPENSE'],
         });
       }

@@ -16,13 +16,13 @@ initDatabase() async {
   try {
     db = await openDatabase(
       'trackmate.db',
-      version: 7,
+      version: 9,
       onCreate: (db, version) async {
         await db.execute(
             'CREATE TABLE CATEGORY (CATEG_ID INTEGER PRIMARY KEY, CATEG_NAME TEXT)');
 
         await db.execute(
-            'CREATE TABLE EXPENSE (EXPENSE_ID INTEGER PRIMARY KEY, AMOUNT REAL, DATE TEXT, CATEG_ID INTEGER, NOTE TEXT, FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
+            'CREATE TABLE EXPENSE (EXPENSE_ID INTEGER PRIMARY KEY, AMOUNT REAL, DATE TEXT, CATEG_ID INTEGER, NOTE TEXT, TITLE TEXT NOT NULL DEFAULT \'\', ACCOUNT_ID INTEGER, FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
 
         await db.execute(
             'CREATE TABLE BUDGET ('
@@ -33,6 +33,7 @@ initDatabase() async {
             'FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
 
         await _createWorkoutAndDiaryTables(db);
+        await _createMoneyAccountsAndMigrate(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -52,6 +53,12 @@ initDatabase() async {
         }
         if (oldVersion < 7) {
           await _upgradeWorkoutDetailsToV7(db);
+        }
+        if (oldVersion < 8) {
+          await _createIncomeTable(db);
+        }
+        if (oldVersion < 9) {
+          await _createMoneyAccountsAndMigrate(db);
         }
       },
       onOpen: (db) async {
@@ -141,6 +148,54 @@ Future<void> _createWorkoutAndDiaryTables(Database db) async {
   await _createNotesTable(db);
   await _createRemindersTable(db);
   await _createWorkoutTrackerTables(db);
+  await _createIncomeTable(db);
+}
+
+Future<void> _createIncomeTable(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS INCOME (
+      INCOME_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+      TITLE TEXT NOT NULL,
+      AMOUNT REAL NOT NULL,
+      DATE TEXT NOT NULL,
+      CATEGORY TEXT NOT NULL DEFAULT 'Other',
+      DESCRIPTION TEXT NOT NULL DEFAULT '',
+      ACCOUNT_ID INTEGER,
+      CREATED_AT TEXT NOT NULL
+    )
+  ''');
+}
+
+Future<void> _createMoneyAccountsAndMigrate(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ACCOUNTS (
+      ACCOUNT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+      NAME TEXT NOT NULL,
+      TYPE TEXT NOT NULL,
+      OPENING_BALANCE REAL NOT NULL DEFAULT 0,
+      CREATED_AT TEXT NOT NULL,
+      UPDATED_AT TEXT NOT NULL
+    )
+  ''');
+
+  final incomeCols = await db.rawQuery('PRAGMA table_info(INCOME)');
+  final incomeColNames =
+      incomeCols.map((c) => (c['name'] ?? '').toString().toUpperCase()).toSet();
+  if (!incomeColNames.contains('ACCOUNT_ID')) {
+    await db.execute('ALTER TABLE INCOME ADD COLUMN ACCOUNT_ID INTEGER');
+  }
+
+  final expenseCols = await db.rawQuery('PRAGMA table_info(EXPENSE)');
+  final expenseColNames =
+      expenseCols.map((c) => (c['name'] ?? '').toString().toUpperCase()).toSet();
+  if (!expenseColNames.contains('ACCOUNT_ID')) {
+    await db.execute('ALTER TABLE EXPENSE ADD COLUMN ACCOUNT_ID INTEGER');
+  }
+  if (!expenseColNames.contains('TITLE')) {
+    await db.execute(
+      "ALTER TABLE EXPENSE ADD COLUMN TITLE TEXT NOT NULL DEFAULT ''",
+    );
+  }
 }
 
 Future<void> _createWorkoutTrackerTables(Database db) async {

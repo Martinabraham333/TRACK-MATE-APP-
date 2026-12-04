@@ -5,6 +5,10 @@ class ExpenseModel {
   final String val4;
   final String val5;
   final String note;
+  final String title;
+  final int? accountId;
+  final String accountName;
+
   ExpenseModel({
     required this.val1,
     required this.val2,
@@ -12,6 +16,9 @@ class ExpenseModel {
     required this.val4,
     required this.val5,
     this.note = '',
+    this.title = '',
+    this.accountId,
+    this.accountName = '',
   });
 
   factory ExpenseModel.fromMap(Map<String, dynamic> map) {
@@ -22,6 +29,9 @@ class ExpenseModel {
       val4: map['CATEG_ID'].toString(),
       val5: map['CATEG_NAME'].toString(),
       note: map['NOTE']?.toString() ?? '',
+      title: map['TITLE']?.toString() ?? '',
+      accountId: (map['ACCOUNT_ID'] as num?)?.toInt(),
+      accountName: map['ACCOUNT_NAME']?.toString() ?? '',
     );
   }
 }

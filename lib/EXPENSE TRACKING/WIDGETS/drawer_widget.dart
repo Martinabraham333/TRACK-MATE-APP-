@@ -7,6 +7,7 @@ import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/CATEGORY_BLOC/category_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_report.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_alert_box.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
@@ -265,6 +266,12 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                   );
                   BlocProvider.of<CategoryBloc>(context)
                       .add(const FetchCategory());
+                  context.read<IncomeBloc>().add(
+                        LoadIncomeEvent(
+                          month: DateFormat('MMM').format(DateTime.now()),
+                          year: DateFormat('yyyy').format(DateTime.now()),
+                        ),
+                      );
                   BlocProvider.of<BudgetBloc>(context)
                       .add(const BudgetEvent.fetchBudget());
                   BlocProvider.of<WorkoutBloc>(context)

@@ -7,12 +7,16 @@ import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/BLOC/diary_bloc.dart';
 import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SERVICES/diary_crypto_service.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/ACCOUNT_BLOC/account_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/CATEGORY_BLOC/category_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/account_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/budget_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/category_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/income_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/splash_screen.dart';
 import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
 import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
@@ -63,6 +67,8 @@ class MyApp extends StatelessWidget {
         providers: [
           RepositoryProvider(create: (context) => CategoryRepository()),
           RepositoryProvider(create: (context) => ExpenseRepository()),
+          RepositoryProvider(create: (context) => IncomeRepository()),
+          RepositoryProvider(create: (context) => AccountRepository()),
           RepositoryProvider(create: (context) => BudgetRepository()),
           RepositoryProvider(create: (context) => WorkoutRepository()),
           RepositoryProvider(create: (context) => NoteRepository()),
@@ -82,6 +88,14 @@ class MyApp extends StatelessWidget {
             BlocProvider(
               create: (context) =>
                   ExpenseBloc(context.read<ExpenseRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  IncomeBloc(context.read<IncomeRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  AccountBloc(context.read<AccountRepository>()),
             ),
             BlocProvider(
               create: (context) =>

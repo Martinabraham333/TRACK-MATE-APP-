@@ -3,8 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/expense_model.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/MODELS/income_model.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/income_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 
 class MonthlyExpenseCalendarPage extends StatefulWidget {
@@ -27,6 +30,8 @@ class _MonthlyExpenseCalendarPageState
   late DateTime _viewMonth;
   Map<String, List<ExpenseModel>> _expensesByDate = {};
   Map<String, double> _totalsByDate = {};
+  Map<String, List<IncomeModel>> _incomeByDate = {};
+  Map<String, double> _incomeTotalsByDate = {};
   bool _loading = true;
   String? _error;
 
@@ -36,7 +41,7 @@ class _MonthlyExpenseCalendarPageState
   void initState() {
     super.initState();
     _viewMonth = _resolveInitialMonth();
-    _loadExpenses();
+    _loadData();
   }
 
   DateTime _resolveInitialMonth() {
@@ -51,24 +56,37 @@ class _MonthlyExpenseCalendarPageState
     return DateTime(now.year, now.month, 1);
   }
 
-  Future<void> _loadExpenses() async {
+  Future<void> _loadData() async {
     try {
-      final repo = context.read<ExpenseRepository>();
-      final List<ExpenseModel> all = await repo.fetchExpense();
-      final Map<String, List<ExpenseModel>> grouped = {};
-      final Map<String, double> totals = {};
+      final expenseRepo = context.read<ExpenseRepository>();
+      final incomeRepo = context.read<IncomeRepository>();
 
-      for (final item in all) {
+      final List<ExpenseModel> allExpenses = await expenseRepo.fetchExpense();
+      final List<IncomeModel> allIncome = await incomeRepo.fetchAllIncome();
+
+      final Map<String, List<ExpenseModel>> groupedExp = {};
+      final Map<String, double> totalsExp = {};
+      for (final item in allExpenses) {
         final key = item.val3.trim();
         final amount = double.tryParse(item.val2) ?? 0.0;
-        grouped.putIfAbsent(key, () => []).add(item);
-        totals[key] = (totals[key] ?? 0.0) + amount;
+        groupedExp.putIfAbsent(key, () => []).add(item);
+        totalsExp[key] = (totalsExp[key] ?? 0.0) + amount;
+      }
+
+      final Map<String, List<IncomeModel>> groupedInc = {};
+      final Map<String, double> totalsInc = {};
+      for (final item in allIncome) {
+        final key = item.date.trim();
+        groupedInc.putIfAbsent(key, () => []).add(item);
+        totalsInc[key] = (totalsInc[key] ?? 0.0) + item.amount;
       }
 
       if (!mounted) return;
       setState(() {
-        _expensesByDate = grouped;
-        _totalsByDate = totals;
+        _expensesByDate = groupedExp;
+        _totalsByDate = totalsExp;
+        _incomeByDate = groupedInc;
+        _incomeTotalsByDate = totalsInc;
         _loading = false;
         _error = null;
       });
@@ -106,7 +124,7 @@ class _MonthlyExpenseCalendarPageState
     return '₹${NumberFormat('#,##0.00', 'en_IN').format(amount)}';
   }
 
-  double _monthTotal() {
+  double _monthExpenseTotal() {
     final daysInMonth =
         DateTime(_viewMonth.year, _viewMonth.month + 1, 0).day;
     double sum = 0.0;
@@ -119,10 +137,25 @@ class _MonthlyExpenseCalendarPageState
     return sum;
   }
 
+  double _monthIncomeTotal() {
+    final daysInMonth =
+        DateTime(_viewMonth.year, _viewMonth.month + 1, 0).day;
+    double sum = 0.0;
+    for (int d = 1; d <= daysInMonth; d++) {
+      final key = _dbDateFormat.format(
+        DateTime(_viewMonth.year, _viewMonth.month, d),
+      );
+      sum += _incomeTotalsByDate[key] ?? 0.0;
+    }
+    return sum;
+  }
+
   void _openDayDetails(DateTime date) {
     final key = _dbDateFormat.format(date);
-    final items = _expensesByDate[key] ?? const <ExpenseModel>[];
-    final total = _totalsByDate[key] ?? 0.0;
+    final expItems = _expensesByDate[key] ?? const <ExpenseModel>[];
+    final expTotal = _totalsByDate[key] ?? 0.0;
+    final incItems = _incomeByDate[key] ?? const <IncomeModel>[];
+    final incTotal = _incomeTotalsByDate[key] ?? 0.0;
     final colors = context.appColors;
 
     showModalBottomSheet<void>(
@@ -143,9 +176,10 @@ class _MonthlyExpenseCalendarPageState
               children: [
                 SheetHeader(
                   title: DateFormat('EEE, MMM dd, yyyy').format(date),
-                  subtitle: 'Total Expense: ${_formatFullAmount(total)}',
+                  subtitle:
+                      'Income: ${_formatFullAmount(incTotal)} • Expense: ${_formatFullAmount(expTotal)}',
                 ),
-                if (items.isEmpty)
+                if (incItems.isEmpty && expItems.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Column(
@@ -170,61 +204,147 @@ class _MonthlyExpenseCalendarPageState
                   )
                 else
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 320),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: items.length,
-                      separatorBuilder: (_, __) => Divider(
-                        color: sheetColors.border.withValues(alpha: 0.7),
-                        height: 16,
-                      ),
-                      itemBuilder: (_, idx) {
-                        final exp = items[idx];
-                        final amt = double.tryParse(exp.val2) ?? 0.0;
-                        final note = exp.note.trim();
-                        return Row(
-                          children: [
-                            CategoryAvatar(name: exp.val5, size: 38),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    exp.val5,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: sheetColors.textPrimary,
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  if (note.isNotEmpty)
-                                    Text(
-                                      note,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: sheetColors.textSecondary,
-                                        fontSize: 12,
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (incItems.isNotEmpty) ...[
+                            Text(
+                              'Income (${_formatFullAmount(incTotal)})',
+                              style: TextStyle(
+                                color: sheetColors.accent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ...incItems.map(
+                              (inc) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: sheetColors.accent
+                                          .withValues(alpha: 0.14),
+                                      child: Icon(
+                                        Icons.south_west_rounded,
+                                        color: sheetColors.accent,
+                                        size: 17,
                                       ),
                                     ),
-                                ],
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            inc.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: sheetColors.textPrimary,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            inc.description.isNotEmpty
+                                                ? '${inc.category} • ${inc.description}'
+                                                : inc.category,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: sheetColors.textSecondary,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '+${_formatFullAmount(inc.amount)}',
+                                      style: TextStyle(
+                                        color: sheetColors.accent,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            if (expItems.isNotEmpty)
+                              Divider(
+                                color: sheetColors.border.withValues(alpha: 0.7),
+                                height: 20,
+                              ),
+                          ],
+                          if (expItems.isNotEmpty) ...[
                             Text(
-                              '-${_formatFullAmount(amt)}',
+                              'Expenses (${_formatFullAmount(expTotal)})',
                               style: TextStyle(
                                 color: sheetColors.danger,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
+                            const SizedBox(height: 8),
+                            ...expItems.map((exp) {
+                              final amt = double.tryParse(exp.val2) ?? 0.0;
+                              final note = exp.note.trim();
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    CategoryAvatar(name: exp.val5, size: 36),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            exp.val5,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: sheetColors.textPrimary,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          if (note.isNotEmpty)
+                                            Text(
+                                              note,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color:
+                                                    sheetColors.textSecondary,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '-${_formatFullAmount(amt)}',
+                                      style: TextStyle(
+                                        color: sheetColors.danger,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
                           ],
-                        );
-                      },
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -260,15 +380,26 @@ class _MonthlyExpenseCalendarPageState
           ),
         ),
       ),
-      body: BlocListener<ExpenseBloc, ExpenseState>(
-        listener: (context, state) {
-          state.whenOrNull(
-            loaded: (_, __, ___, ____, _____, ______, _______, ________,
-                _________) {
-              _loadExpenses();
+      body: MultiBlocListener(
+        listeners: [
+          BlocListener<ExpenseBloc, ExpenseState>(
+            listener: (context, state) {
+              state.whenOrNull(
+                loaded: (_, __, ___, ____, _____, ______, _______, ________,
+                    _________) {
+                  _loadData();
+                },
+              );
             },
-          );
-        },
+          ),
+          BlocListener<IncomeBloc, IncomeState>(
+            listener: (context, state) {
+              if (state is IncomeLoaded) {
+                _loadData();
+              }
+            },
+          ),
+        ],
         child: SafeArea(
           child: ResponsiveBody(
             child: _loading
@@ -303,7 +434,9 @@ class _MonthlyExpenseCalendarPageState
     final leadingEmpty =
         DateTime(_viewMonth.year, _viewMonth.month, 1).weekday - 1;
     final totalCells = leadingEmpty + daysInMonth;
-    final monthTotal = _monthTotal();
+    final monthExpense = _monthExpenseTotal();
+    final monthIncome = _monthIncomeTotal();
+    final balance = monthIncome - monthExpense;
 
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -340,7 +473,7 @@ class _MonthlyExpenseCalendarPageState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Month Total: ${_formatFullAmount(monthTotal)}',
+                            'Month Total: ${_formatFullAmount(monthExpense)}',
                             style: TextStyle(
                               color: colors.accentCyan,
                               fontSize: 12.5,
@@ -356,6 +489,27 @@ class _MonthlyExpenseCalendarPageState
                       icon: Icon(
                         Icons.chevron_right_rounded,
                         color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CalendarSummaryPill(
+                        label: 'Income',
+                        value: '+${_formatFullAmount(monthIncome)}',
+                        color: colors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _CalendarSummaryPill(
+                        label: 'Balance',
+                        value:
+                            '${balance < 0 ? '-' : ''}${_formatFullAmount(balance.abs())}',
+                        color: balance >= 0 ? colors.accent : colors.danger,
                       ),
                     ),
                   ],
@@ -395,7 +549,7 @@ class _MonthlyExpenseCalendarPageState
                     crossAxisCount: 7,
                     mainAxisSpacing: 6,
                     crossAxisSpacing: 6,
-                    childAspectRatio: 0.74,
+                    childAspectRatio: 0.72,
                   ),
                   itemBuilder: (context, index) {
                     if (index < leadingEmpty) {
@@ -405,23 +559,30 @@ class _MonthlyExpenseCalendarPageState
                     final cellDate =
                         DateTime(_viewMonth.year, _viewMonth.month, day);
                     final dateKey = _dbDateFormat.format(cellDate);
-                    final dayTotal = _totalsByDate[dateKey] ?? 0.0;
-                    final hasExpense = dayTotal > 0;
+                    final dayExpense = _totalsByDate[dateKey] ?? 0.0;
+                    final dayIncome = _incomeTotalsByDate[dateKey] ?? 0.0;
+                    final hasExpense = dayExpense > 0;
+                    final hasIncome = dayIncome > 0;
                     final isToday = cellDate.year == today.year &&
                         cellDate.month == today.month &&
                         cellDate.day == today.day;
 
                     final Color bgColor = isToday
                         ? colors.accent.withValues(alpha: 0.16)
-                        : (hasExpense
-                            ? colors.accentCyan.withValues(alpha: 0.11)
-                            : colors.surfaceElevated.withValues(alpha: 0.45));
+                        : (hasIncome && !hasExpense
+                            ? colors.accent.withValues(alpha: 0.10)
+                            : (hasExpense
+                                ? colors.accentCyan.withValues(alpha: 0.11)
+                                : colors.surfaceElevated
+                                    .withValues(alpha: 0.45)));
 
                     final Color borderColor = isToday
                         ? colors.accent
-                        : (hasExpense
-                            ? colors.accentCyan.withValues(alpha: 0.35)
-                            : colors.border.withValues(alpha: 0.4));
+                        : (hasIncome
+                            ? colors.accent.withValues(alpha: 0.40)
+                            : (hasExpense
+                                ? colors.accentCyan.withValues(alpha: 0.35)
+                                : colors.border.withValues(alpha: 0.4)));
 
                     return Material(
                       color: bgColor,
@@ -460,19 +621,24 @@ class _MonthlyExpenseCalendarPageState
                                           : FontWeight.w600,
                                     ),
                                   ),
-                                  if (hasExpense) ...[
-                                    const SizedBox(height: 1),
+                                  if (hasIncome)
                                     Text(
-                                      _formatCompactAmount(dayTotal),
+                                      '+${_formatCompactAmount(dayIncome)}',
                                       style: TextStyle(
-                                        color: isToday
-                                            ? colors.accent
-                                            : colors.accentCyan,
-                                        fontSize: 10,
+                                        color: colors.accent,
+                                        fontSize: 9.5,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                  ],
+                                  if (hasExpense)
+                                    Text(
+                                      _formatCompactAmount(dayExpense),
+                                      style: TextStyle(
+                                        color: colors.accentCyan,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -483,6 +649,57 @@ class _MonthlyExpenseCalendarPageState
                   },
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarSummaryPill extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _CalendarSummaryPill({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border.withValues(alpha: 0.8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: colors.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],

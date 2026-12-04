@@ -4,7 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/income_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/monthly_expense_calendar_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/predicted_expense_breakdown_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
@@ -47,6 +49,12 @@ class _Home_PageState extends State<Home_Page> {
         false,
       ),
     );
+    context.read<IncomeBloc>().add(
+          LoadIncomeEvent(
+            month: monthVar.toString(),
+            year: yearVar.toString(),
+          ),
+        );
   }
 
   @override
@@ -151,174 +159,199 @@ class _Home_PageState extends State<Home_Page> {
           dateStr.substring(7, 11) == yearVar;
     }).take(5).toList();
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final incomeColor =
+        isDark ? const Color(0xFF34D399) : const Color(0xFF10B981); // Green
+    final expenseColor =
+        isDark ? const Color(0xFFFB7185) : const Color(0xFFE11D48); // Coral/Red
+    final balanceColor =
+        isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB); // Blue
+
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(width * 0.04, 16, width * 0.04, 28),
+      padding: EdgeInsets.fromLTRB(width * 0.04, 14, width * 0.04, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FintechCard(
-            gradient: colors.heroGradient,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      "${_monthController.text} ${_yearController.text} Spend",
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
+          BlocBuilder<IncomeBloc, IncomeState>(
+            builder: (context, incomeState) {
+              final double monthIncome =
+                  incomeState is IncomeLoaded ? incomeState.monthTotal : 0.0;
+              final double expenseVal =
+                  double.tryParse(monthExp.toString()) ?? 0.0;
+              final double balance = monthIncome - expenseVal;
+
+              final incomeCard = _PrimaryFinanceCard(
+                title: "Monthly Income",
+                subtitle: "${_monthController.text} ${_yearController.text}",
+                amount: "₹${_formatAmount(monthIncome)}",
+                icon: Icons.south_west_rounded,
+                accentColor: incomeColor,
+                showArrow: true,
+                trailingBadge: Material(
+                  color: incomeColor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => IncomePage(
+                            initialMonth: monthVar.toString(),
+                            initialYear: yearVar.toString(),
+                            openAddOnStart: true,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
+                        horizontal: 9,
+                        vertical: 5,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            isCurrentMonth
-                                ? Icons.bolt_rounded
-                                : Icons.history_rounded,
-                            color: colors.accent,
-                            size: 13,
-                          ),
-                          const SizedBox(width: 4),
+                          Icon(Icons.add_rounded, size: 14, color: incomeColor),
+                          const SizedBox(width: 2),
                           Text(
-                            isCurrentMonth ? "Live Month" : "Archive",
+                            "Add",
                             style: TextStyle(
-                              color: colors.accent,
-                              fontSize: 11,
+                              color: incomeColor,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
                     ),
+                  ),
+                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => IncomePage(
+                        initialMonth: monthVar.toString(),
+                        initialYear: yearVar.toString(),
+                      ),
+                    ),
+                  );
+                },
+              );
+
+              final expenseCard = _PrimaryFinanceCard(
+                title: "Monthly Expense",
+                subtitle: isCurrentMonth ? "Live Month • Tap for Calendar" : "Archive • Tap for Calendar",
+                amount: "₹${_formatAmount(monthExp)}",
+                icon: Icons.north_east_rounded,
+                accentColor: expenseColor,
+                showArrow: true,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MonthlyExpenseCalendarPage(
+                        initialMonth: monthVar.toString(),
+                        initialYear: yearVar.toString(),
+                      ),
+                    ),
+                  );
+                },
+              );
+
+              final balanceCard = _PrimaryFinanceCard(
+                title: "Remaining Balance",
+                subtitle: "Income − Expenses",
+                amount:
+                    "${balance < 0 ? '-' : ''}₹${_formatAmount(balance.abs())}",
+                icon: Icons.account_balance_wallet_rounded,
+                accentColor: balanceColor,
+              );
+
+              if (AppResponsive.isTablet(width)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: incomeCard),
+                        const SizedBox(width: 12),
+                        Expanded(child: expenseCard),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    balanceCard,
                   ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  "₹${_formatAmount(monthExp)}",
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.9,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (isCurrentMonth) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Daily Expense",
-                          value: "₹${_formatAmount(dayExp)}",
-                          icon: Icons.today_rounded,
-                          tint: colors.accentCyan,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Avg Expense",
-                          value: "₹${_formatAmount(averageExpense)}",
-                          icon: Icons.show_chart_rounded,
-                          tint: colors.accent,
-                        ),
-                      ),
-                    ],
-                  ),
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  incomeCard,
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Monthly Expense",
-                          value: "₹${_formatAmount(monthExp)}",
-                          icon: Icons.calendar_month_rounded,
-                          tint: colors.accentSecondary,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => MonthlyExpenseCalendarPage(
-                                  initialMonth: monthVar.toString(),
-                                  initialYear: yearVar.toString(),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Predicted Expense History",
-                          value: "₹${_formatAmount(predictedExpense)}",
-                          icon: Icons.auto_graph_rounded,
-                          tint: colors.warning,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PredictedExpenseBreakdownPage(
-                                  filterMonth: monthVar.toString(),
-                                  filterYear: yearVar.toString(),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                  expenseCard,
+                  const SizedBox(height: 10),
+                  balanceCard,
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          if (isCurrentMonth) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniMetricTile(
+                    label: "Daily Expense",
+                    value: "₹${_formatAmount(dayExp)}",
+                    icon: Icons.today_rounded,
+                    tint: colors.accentCyan,
                   ),
-                ] else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Month Expense",
-                          value: "₹${_formatAmount(monthExp)}",
-                          icon: Icons.calendar_month_rounded,
-                          tint: colors.accentCyan,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => MonthlyExpenseCalendarPage(
-                                  initialMonth: monthVar.toString(),
-                                  initialYear: yearVar.toString(),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _MiniMetricTile(
-                          label: "Average Expense",
-                          value: "₹${_formatAmount(averageExpense)}",
-                          icon: Icons.show_chart_rounded,
-                          tint: colors.accent,
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniMetricTile(
+                    label: "Avg Expense",
+                    value: "₹${_formatAmount(averageExpense)}",
+                    icon: Icons.show_chart_rounded,
+                    tint: colors.accent,
                   ),
+                ),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: _MiniMetricTile(
+                label: "Predicted Expense History",
+                value: "₹${_formatAmount(predictedExpense)}",
+                icon: Icons.auto_graph_rounded,
+                tint: colors.warning,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PredictedExpenseBreakdownPage(
+                        filterMonth: monthVar.toString(),
+                        filterYear: yearVar.toString(),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ] else
+            SizedBox(
+              width: double.infinity,
+              child: _MiniMetricTile(
+                label: "Average Expense",
+                value: "₹${_formatAmount(averageExpense)}",
+                icon: Icons.show_chart_rounded,
+                tint: colors.accent,
+              ),
+            ),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -352,16 +385,20 @@ class _Home_PageState extends State<Home_Page> {
           const SizedBox(height: 20),
           Row(
             children: [
-              Text(
-                "Recent Transactions",
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+              Expanded(
+                child: Text(
+                  "Recent Transactions",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               TextButton(
                 onPressed: () {
                   Navigator.pushReplacement(
@@ -449,8 +486,176 @@ class _Home_PageState extends State<Home_Page> {
                 ],
               ),
             ),
+          const SizedBox(height: 20),
+          _buildIncomeSection(context),
         ],
       ),
+    );
+  }
+
+  Widget _buildIncomeSection(BuildContext context) {
+    final colors = context.appColors;
+    return BlocBuilder<IncomeBloc, IncomeState>(
+      builder: (context, state) {
+        final items = state is IncomeLoaded
+            ? state.monthIncomeList.take(4).toList()
+            : const [];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  "Income",
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => IncomePage(
+                          initialMonth: monthVar.toString(),
+                          initialYear: yearVar.toString(),
+                          openAddOnStart: items.isEmpty,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    items.isEmpty ? "Add income" : "Manage",
+                    style: TextStyle(
+                      color: colors.accent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              FintechCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: colors.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        Icons.south_west_rounded,
+                        color: colors.accent,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "No income yet",
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            "Track salary, freelance, or other income for this month.",
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              FintechCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < items.length; i++) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 19,
+                              backgroundColor:
+                                  colors.accent.withValues(alpha: 0.14),
+                              child: Icon(
+                                Icons.south_west_rounded,
+                                color: colors.accent,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    items[i].title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    "${items[i].category} • ${items[i].date}",
+                                    style: TextStyle(
+                                      color: colors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              "+₹${_formatAmount(items[i].amount)}",
+                              style: TextStyle(
+                                color: colors.accent,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (i < items.length - 1)
+                        Divider(
+                          color: colors.border,
+                          height: 12,
+                          thickness: 0.7,
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -473,6 +678,12 @@ class _Home_PageState extends State<Home_Page> {
                 false,
               ),
             );
+            context.read<IncomeBloc>().add(
+                  LoadIncomeEvent(
+                    month: monthVar.toString(),
+                    year: selectedYear,
+                  ),
+                );
           },
         );
       },
@@ -498,6 +709,12 @@ class _Home_PageState extends State<Home_Page> {
                 false,
               ),
             );
+            context.read<IncomeBloc>().add(
+                  LoadIncomeEvent(
+                    month: selectedMonth,
+                    year: yearVar.toString(),
+                  ),
+                );
           },
         );
       },
@@ -518,16 +735,20 @@ class _Home_PageState extends State<Home_Page> {
           children: [
             Row(
               children: [
-                Text(
-                  "Expense Breakdown",
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
+                Expanded(
+                  child: Text(
+                    "Expense Breakdown",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Text(
                   "0 categories",
                   style: TextStyle(
@@ -593,16 +814,20 @@ class _Home_PageState extends State<Home_Page> {
         children: [
           Row(
             children: [
-              Text(
-                "Expense Breakdown",
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+              Expanded(
+                child: Text(
+                  "Expense Breakdown",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 "${sortedCategoryExpense.length} categories",
                 style: TextStyle(
@@ -707,6 +932,135 @@ class _Home_PageState extends State<Home_Page> {
     Color(0xFF64748B),
     Color(0xFF2DD4BF),
   ];
+}
+
+class _PrimaryFinanceCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String amount;
+  final IconData icon;
+  final Color accentColor;
+  final bool showArrow;
+  final Widget? trailingBadge;
+  final VoidCallback? onTap;
+
+  const _PrimaryFinanceCard({
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.icon,
+    required this.accentColor,
+    this.showArrow = false,
+    this.trailingBadge,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tintedBg = Color.alphaBlend(
+      accentColor.withValues(alpha: isDark ? 0.14 : 0.07),
+      colors.surface,
+    );
+
+    final card = FintechCard(
+      backgroundColor: tintedBg,
+      borderColor: accentColor.withValues(alpha: isDark ? 0.34 : 0.24),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: isDark ? 0.22 : 0.14),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: accentColor, size: 22),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    amount,
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                ),
+              ),
+              if (trailingBadge != null || showArrow) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (trailingBadge != null) trailingBadge!,
+                    if (showArrow) ...[
+                      if (trailingBadge != null) const SizedBox(width: 6),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.textSecondary,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return card;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: card,
+      ),
+    );
+  }
 }
 
 class _MiniMetricTile extends StatelessWidget {

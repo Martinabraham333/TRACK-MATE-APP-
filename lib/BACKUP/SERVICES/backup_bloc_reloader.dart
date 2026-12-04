@@ -7,6 +7,7 @@ import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/CATEGORY_BLOC/category_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
 import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
 import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
@@ -28,6 +29,12 @@ Future<void> reloadAllAppBlocs(BuildContext context) async {
         ),
       );
   context.read<CategoryBloc>().add(const FetchCategory());
+  context.read<IncomeBloc>().add(
+        LoadIncomeEvent(
+          month: DateFormat('MMM').format(now),
+          year: DateFormat('yyyy').format(now),
+        ),
+      );
   context.read<BudgetBloc>().add(const BudgetEvent.fetchBudget());
   context.read<WorkoutBloc>().add(const LoadWorkoutsEvent());
   context.read<NoteBloc>().add(const LoadNotesEvent());

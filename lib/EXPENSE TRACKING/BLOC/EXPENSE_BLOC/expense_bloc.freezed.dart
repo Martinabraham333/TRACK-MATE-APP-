@@ -19,52 +19,56 @@ mixin _$ExpenseEvent {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) =>
       throw _privateConstructorUsedError;
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) =>
       throw _privateConstructorUsedError;
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) =>
       throw _privateConstructorUsedError;
@@ -76,6 +80,7 @@ mixin _$ExpenseEvent {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) =>
       throw _privateConstructorUsedError;
   @optionalTypeArgs
@@ -86,6 +91,7 @@ mixin _$ExpenseEvent {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) =>
       throw _privateConstructorUsedError;
   @optionalTypeArgs
@@ -96,6 +102,7 @@ mixin _$ExpenseEvent {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) =>
       throw _privateConstructorUsedError;
@@ -133,7 +140,9 @@ abstract class _$$AddExpenseImplCopyWith<$Res> {
       dynamic date,
       dynamic category,
       dynamic category_id,
-      dynamic note});
+      dynamic note,
+      String title,
+      int? accountId});
 }
 
 /// @nodoc
@@ -154,6 +163,8 @@ class __$$AddExpenseImplCopyWithImpl<$Res>
     Object? category = freezed,
     Object? category_id = freezed,
     Object? note = freezed,
+    Object? title = null,
+    Object? accountId = freezed,
   }) {
     return _then(_$AddExpenseImpl(
       freezed == expense ? _value.expense! : expense,
@@ -161,6 +172,14 @@ class __$$AddExpenseImplCopyWithImpl<$Res>
       freezed == category ? _value.category! : category,
       freezed == category_id ? _value.category_id! : category_id,
       freezed == note ? _value.note! : note,
+      title: null == title
+          ? _value.title
+          : title // ignore: cast_nullable_to_non_nullable
+              as String,
+      accountId: freezed == accountId
+          ? _value.accountId
+          : accountId // ignore: cast_nullable_to_non_nullable
+              as int?,
     ));
   }
 }
@@ -169,7 +188,8 @@ class __$$AddExpenseImplCopyWithImpl<$Res>
 
 class _$AddExpenseImpl implements AddExpense {
   const _$AddExpenseImpl(
-      this.expense, this.date, this.category, this.category_id, this.note);
+      this.expense, this.date, this.category, this.category_id, this.note,
+      {this.title = '', this.accountId});
 
   @override
   final dynamic expense;
@@ -181,10 +201,15 @@ class _$AddExpenseImpl implements AddExpense {
   final dynamic category_id;
   @override
   final dynamic note;
+  @override
+  @JsonKey()
+  final String title;
+  @override
+  final int? accountId;
 
   @override
   String toString() {
-    return 'ExpenseEvent.addExpense(expense: $expense, date: $date, category: $category, category_id: $category_id, note: $note)';
+    return 'ExpenseEvent.addExpense(expense: $expense, date: $date, category: $category, category_id: $category_id, note: $note, title: $title, accountId: $accountId)';
   }
 
   @override
@@ -197,7 +222,10 @@ class _$AddExpenseImpl implements AddExpense {
             const DeepCollectionEquality().equals(other.category, category) &&
             const DeepCollectionEquality()
                 .equals(other.category_id, category_id) &&
-            const DeepCollectionEquality().equals(other.note, note));
+            const DeepCollectionEquality().equals(other.note, note) &&
+            (identical(other.title, title) || other.title == title) &&
+            (identical(other.accountId, accountId) ||
+                other.accountId == accountId));
   }
 
   @override
@@ -207,7 +235,9 @@ class _$AddExpenseImpl implements AddExpense {
       const DeepCollectionEquality().hash(date),
       const DeepCollectionEquality().hash(category),
       const DeepCollectionEquality().hash(category_id),
-      const DeepCollectionEquality().hash(note));
+      const DeepCollectionEquality().hash(note),
+      title,
+      accountId);
 
   /// Create a copy of ExpenseEvent
   /// with the given fields replaced by the non-null parameter values.
@@ -221,62 +251,69 @@ class _$AddExpenseImpl implements AddExpense {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
-    return addExpense(expense, date, category, category_id, note);
+    return addExpense(
+        expense, date, category, category_id, note, title, accountId);
   }
 
   @override
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
-    return addExpense?.call(expense, date, category, category_id, note);
+    return addExpense?.call(
+        expense, date, category, category_id, note, title, accountId);
   }
 
   @override
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (addExpense != null) {
-      return addExpense(expense, date, category, category_id, note);
+      return addExpense(
+          expense, date, category, category_id, note, title, accountId);
     }
     return orElse();
   }
@@ -290,6 +327,7 @@ class _$AddExpenseImpl implements AddExpense {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return addExpense(this);
   }
@@ -303,6 +341,7 @@ class _$AddExpenseImpl implements AddExpense {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return addExpense?.call(this);
   }
@@ -316,6 +355,7 @@ class _$AddExpenseImpl implements AddExpense {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (addExpense != null) {
@@ -326,18 +366,17 @@ class _$AddExpenseImpl implements AddExpense {
 }
 
 abstract class AddExpense implements ExpenseEvent {
-  const factory AddExpense(
-      final dynamic expense,
-      final dynamic date,
-      final dynamic category,
-      final dynamic category_id,
-      final dynamic note) = _$AddExpenseImpl;
+  const factory AddExpense(final dynamic expense, final dynamic date,
+      final dynamic category, final dynamic category_id, final dynamic note,
+      {final String title, final int? accountId}) = _$AddExpenseImpl;
 
   dynamic get expense;
   dynamic get date;
   dynamic get category;
   dynamic get category_id;
   dynamic get note;
+  String get title;
+  int? get accountId;
 
   /// Create a copy of ExpenseEvent
   /// with the given fields replaced by the non-null parameter values.
@@ -440,18 +479,20 @@ class _$FetchExpenseImpl implements FetchExpense {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
     return fetchExpense(FilterMonth, FilterYear, day, pdfLoading);
   }
@@ -460,18 +501,19 @@ class _$FetchExpenseImpl implements FetchExpense {
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
     return fetchExpense?.call(FilterMonth, FilterYear, day, pdfLoading);
   }
@@ -480,18 +522,19 @@ class _$FetchExpenseImpl implements FetchExpense {
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (fetchExpense != null) {
@@ -509,6 +552,7 @@ class _$FetchExpenseImpl implements FetchExpense {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return fetchExpense(this);
   }
@@ -522,6 +566,7 @@ class _$FetchExpenseImpl implements FetchExpense {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return fetchExpense?.call(this);
   }
@@ -535,6 +580,7 @@ class _$FetchExpenseImpl implements FetchExpense {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (fetchExpense != null) {
@@ -574,7 +620,9 @@ abstract class _$$UpdateExpenseImplCopyWith<$Res> {
       dynamic date,
       dynamic expense_Id,
       dynamic category_id,
-      dynamic note});
+      dynamic note,
+      String title,
+      int? accountId});
 }
 
 /// @nodoc
@@ -595,6 +643,8 @@ class __$$UpdateExpenseImplCopyWithImpl<$Res>
     Object? expense_Id = freezed,
     Object? category_id = freezed,
     Object? note = freezed,
+    Object? title = null,
+    Object? accountId = freezed,
   }) {
     return _then(_$UpdateExpenseImpl(
       freezed == expense ? _value.expense! : expense,
@@ -602,6 +652,14 @@ class __$$UpdateExpenseImplCopyWithImpl<$Res>
       freezed == expense_Id ? _value.expense_Id! : expense_Id,
       freezed == category_id ? _value.category_id! : category_id,
       freezed == note ? _value.note! : note,
+      title: null == title
+          ? _value.title
+          : title // ignore: cast_nullable_to_non_nullable
+              as String,
+      accountId: freezed == accountId
+          ? _value.accountId
+          : accountId // ignore: cast_nullable_to_non_nullable
+              as int?,
     ));
   }
 }
@@ -610,7 +668,8 @@ class __$$UpdateExpenseImplCopyWithImpl<$Res>
 
 class _$UpdateExpenseImpl implements UpdateExpense {
   const _$UpdateExpenseImpl(
-      this.expense, this.date, this.expense_Id, this.category_id, this.note);
+      this.expense, this.date, this.expense_Id, this.category_id, this.note,
+      {this.title = '', this.accountId});
 
   @override
   final dynamic expense;
@@ -622,10 +681,15 @@ class _$UpdateExpenseImpl implements UpdateExpense {
   final dynamic category_id;
   @override
   final dynamic note;
+  @override
+  @JsonKey()
+  final String title;
+  @override
+  final int? accountId;
 
   @override
   String toString() {
-    return 'ExpenseEvent.updateExpense(expense: $expense, date: $date, expense_Id: $expense_Id, category_id: $category_id, note: $note)';
+    return 'ExpenseEvent.updateExpense(expense: $expense, date: $date, expense_Id: $expense_Id, category_id: $category_id, note: $note, title: $title, accountId: $accountId)';
   }
 
   @override
@@ -639,7 +703,10 @@ class _$UpdateExpenseImpl implements UpdateExpense {
                 .equals(other.expense_Id, expense_Id) &&
             const DeepCollectionEquality()
                 .equals(other.category_id, category_id) &&
-            const DeepCollectionEquality().equals(other.note, note));
+            const DeepCollectionEquality().equals(other.note, note) &&
+            (identical(other.title, title) || other.title == title) &&
+            (identical(other.accountId, accountId) ||
+                other.accountId == accountId));
   }
 
   @override
@@ -649,7 +716,9 @@ class _$UpdateExpenseImpl implements UpdateExpense {
       const DeepCollectionEquality().hash(date),
       const DeepCollectionEquality().hash(expense_Id),
       const DeepCollectionEquality().hash(category_id),
-      const DeepCollectionEquality().hash(note));
+      const DeepCollectionEquality().hash(note),
+      title,
+      accountId);
 
   /// Create a copy of ExpenseEvent
   /// with the given fields replaced by the non-null parameter values.
@@ -663,62 +732,69 @@ class _$UpdateExpenseImpl implements UpdateExpense {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
-    return updateExpense(expense, date, expense_Id, category_id, note);
+    return updateExpense(
+        expense, date, expense_Id, category_id, note, title, accountId);
   }
 
   @override
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
-    return updateExpense?.call(expense, date, expense_Id, category_id, note);
+    return updateExpense?.call(
+        expense, date, expense_Id, category_id, note, title, accountId);
   }
 
   @override
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (updateExpense != null) {
-      return updateExpense(expense, date, expense_Id, category_id, note);
+      return updateExpense(
+          expense, date, expense_Id, category_id, note, title, accountId);
     }
     return orElse();
   }
@@ -732,6 +808,7 @@ class _$UpdateExpenseImpl implements UpdateExpense {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return updateExpense(this);
   }
@@ -745,6 +822,7 @@ class _$UpdateExpenseImpl implements UpdateExpense {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return updateExpense?.call(this);
   }
@@ -758,6 +836,7 @@ class _$UpdateExpenseImpl implements UpdateExpense {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (updateExpense != null) {
@@ -768,18 +847,17 @@ class _$UpdateExpenseImpl implements UpdateExpense {
 }
 
 abstract class UpdateExpense implements ExpenseEvent {
-  const factory UpdateExpense(
-      final dynamic expense,
-      final dynamic date,
-      final dynamic expense_Id,
-      final dynamic category_id,
-      final dynamic note) = _$UpdateExpenseImpl;
+  const factory UpdateExpense(final dynamic expense, final dynamic date,
+      final dynamic expense_Id, final dynamic category_id, final dynamic note,
+      {final String title, final int? accountId}) = _$UpdateExpenseImpl;
 
   dynamic get expense;
   dynamic get date;
   dynamic get expense_Id;
   dynamic get category_id;
   dynamic get note;
+  String get title;
+  int? get accountId;
 
   /// Create a copy of ExpenseEvent
   /// with the given fields replaced by the non-null parameter values.
@@ -856,18 +934,20 @@ class _$DeleteExpenseImpl implements DeleteExpense {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
     return deleteExpense(expense_Id);
   }
@@ -876,18 +956,19 @@ class _$DeleteExpenseImpl implements DeleteExpense {
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
     return deleteExpense?.call(expense_Id);
   }
@@ -896,18 +977,19 @@ class _$DeleteExpenseImpl implements DeleteExpense {
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (deleteExpense != null) {
@@ -925,6 +1007,7 @@ class _$DeleteExpenseImpl implements DeleteExpense {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return deleteExpense(this);
   }
@@ -938,6 +1021,7 @@ class _$DeleteExpenseImpl implements DeleteExpense {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return deleteExpense?.call(this);
   }
@@ -951,6 +1035,7 @@ class _$DeleteExpenseImpl implements DeleteExpense {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (deleteExpense != null) {
@@ -1053,18 +1138,20 @@ class _$FilterExpenseImpl implements FilterExpense {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
     return filterExpense(Month, Year, pdfLoading);
   }
@@ -1073,18 +1160,19 @@ class _$FilterExpenseImpl implements FilterExpense {
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
     return filterExpense?.call(Month, Year, pdfLoading);
   }
@@ -1093,18 +1181,19 @@ class _$FilterExpenseImpl implements FilterExpense {
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (filterExpense != null) {
@@ -1122,6 +1211,7 @@ class _$FilterExpenseImpl implements FilterExpense {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return filterExpense(this);
   }
@@ -1135,6 +1225,7 @@ class _$FilterExpenseImpl implements FilterExpense {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return filterExpense?.call(this);
   }
@@ -1148,6 +1239,7 @@ class _$FilterExpenseImpl implements FilterExpense {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (filterExpense != null) {
@@ -1241,18 +1333,20 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
   @optionalTypeArgs
   TResult when<TResult extends Object?>({
     required TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         addExpense,
     required TResult Function(dynamic FilterMonth, dynamic FilterYear,
             dynamic day, dynamic pdfLoading)
         fetchExpense,
     required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)
+            dynamic category_id, dynamic note, String title, int? accountId)
         updateExpense,
     required TResult Function(dynamic expense_Id) deleteExpense,
     required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
         filterExpense,
     required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
   }) {
     return filterExpenseByDate(date);
   }
@@ -1261,18 +1355,19 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>({
     TResult? Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult? Function(dynamic expense_Id)? deleteExpense,
     TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
   }) {
     return filterExpenseByDate?.call(date);
   }
@@ -1281,18 +1376,19 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>({
     TResult Function(dynamic expense, dynamic date, dynamic category,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         addExpense,
     TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
             dynamic pdfLoading)?
         fetchExpense,
     TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
-            dynamic category_id, dynamic note)?
+            dynamic category_id, dynamic note, String title, int? accountId)?
         updateExpense,
     TResult Function(dynamic expense_Id)? deleteExpense,
     TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
         filterExpense,
     TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (filterExpenseByDate != null) {
@@ -1310,6 +1406,7 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
     required TResult Function(DeleteExpense value) deleteExpense,
     required TResult Function(FilterExpense value) filterExpense,
     required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
   }) {
     return filterExpenseByDate(this);
   }
@@ -1323,6 +1420,7 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
     TResult? Function(DeleteExpense value)? deleteExpense,
     TResult? Function(FilterExpense value)? filterExpense,
     TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
   }) {
     return filterExpenseByDate?.call(this);
   }
@@ -1336,6 +1434,7 @@ class _$FilterExpenseByDateImpl implements FilterExpenseByDate {
     TResult Function(DeleteExpense value)? deleteExpense,
     TResult Function(FilterExpense value)? filterExpense,
     TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
     required TResult orElse(),
   }) {
     if (filterExpenseByDate != null) {
@@ -1356,6 +1455,210 @@ abstract class FilterExpenseByDate implements ExpenseEvent {
   @JsonKey(includeFromJson: false, includeToJson: false)
   _$$FilterExpenseByDateImplCopyWith<_$FilterExpenseByDateImpl> get copyWith =>
       throw _privateConstructorUsedError;
+}
+
+/// @nodoc
+abstract class _$$FilterExpenseByRangeImplCopyWith<$Res> {
+  factory _$$FilterExpenseByRangeImplCopyWith(_$FilterExpenseByRangeImpl value,
+          $Res Function(_$FilterExpenseByRangeImpl) then) =
+      __$$FilterExpenseByRangeImplCopyWithImpl<$Res>;
+  @useResult
+  $Res call({DateTime start, DateTime end});
+}
+
+/// @nodoc
+class __$$FilterExpenseByRangeImplCopyWithImpl<$Res>
+    extends _$ExpenseEventCopyWithImpl<$Res, _$FilterExpenseByRangeImpl>
+    implements _$$FilterExpenseByRangeImplCopyWith<$Res> {
+  __$$FilterExpenseByRangeImplCopyWithImpl(_$FilterExpenseByRangeImpl _value,
+      $Res Function(_$FilterExpenseByRangeImpl) _then)
+      : super(_value, _then);
+
+  /// Create a copy of ExpenseEvent
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? start = null,
+    Object? end = null,
+  }) {
+    return _then(_$FilterExpenseByRangeImpl(
+      null == start
+          ? _value.start
+          : start // ignore: cast_nullable_to_non_nullable
+              as DateTime,
+      null == end
+          ? _value.end
+          : end // ignore: cast_nullable_to_non_nullable
+              as DateTime,
+    ));
+  }
+}
+
+/// @nodoc
+
+class _$FilterExpenseByRangeImpl implements FilterExpenseByRange {
+  const _$FilterExpenseByRangeImpl(this.start, this.end);
+
+  @override
+  final DateTime start;
+  @override
+  final DateTime end;
+
+  @override
+  String toString() {
+    return 'ExpenseEvent.filterExpenseByRange(start: $start, end: $end)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _$FilterExpenseByRangeImpl &&
+            (identical(other.start, start) || other.start == start) &&
+            (identical(other.end, end) || other.end == end));
+  }
+
+  @override
+  int get hashCode => Object.hash(runtimeType, start, end);
+
+  /// Create a copy of ExpenseEvent
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  @pragma('vm:prefer-inline')
+  _$$FilterExpenseByRangeImplCopyWith<_$FilterExpenseByRangeImpl>
+      get copyWith =>
+          __$$FilterExpenseByRangeImplCopyWithImpl<_$FilterExpenseByRangeImpl>(
+              this, _$identity);
+
+  @override
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>({
+    required TResult Function(dynamic expense, dynamic date, dynamic category,
+            dynamic category_id, dynamic note, String title, int? accountId)
+        addExpense,
+    required TResult Function(dynamic FilterMonth, dynamic FilterYear,
+            dynamic day, dynamic pdfLoading)
+        fetchExpense,
+    required TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
+            dynamic category_id, dynamic note, String title, int? accountId)
+        updateExpense,
+    required TResult Function(dynamic expense_Id) deleteExpense,
+    required TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)
+        filterExpense,
+    required TResult Function(dynamic date) filterExpenseByDate,
+    required TResult Function(DateTime start, DateTime end)
+        filterExpenseByRange,
+  }) {
+    return filterExpenseByRange(start, end);
+  }
+
+  @override
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>({
+    TResult? Function(dynamic expense, dynamic date, dynamic category,
+            dynamic category_id, dynamic note, String title, int? accountId)?
+        addExpense,
+    TResult? Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
+            dynamic pdfLoading)?
+        fetchExpense,
+    TResult? Function(dynamic expense, dynamic date, dynamic expense_Id,
+            dynamic category_id, dynamic note, String title, int? accountId)?
+        updateExpense,
+    TResult? Function(dynamic expense_Id)? deleteExpense,
+    TResult? Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
+        filterExpense,
+    TResult? Function(dynamic date)? filterExpenseByDate,
+    TResult? Function(DateTime start, DateTime end)? filterExpenseByRange,
+  }) {
+    return filterExpenseByRange?.call(start, end);
+  }
+
+  @override
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>({
+    TResult Function(dynamic expense, dynamic date, dynamic category,
+            dynamic category_id, dynamic note, String title, int? accountId)?
+        addExpense,
+    TResult Function(dynamic FilterMonth, dynamic FilterYear, dynamic day,
+            dynamic pdfLoading)?
+        fetchExpense,
+    TResult Function(dynamic expense, dynamic date, dynamic expense_Id,
+            dynamic category_id, dynamic note, String title, int? accountId)?
+        updateExpense,
+    TResult Function(dynamic expense_Id)? deleteExpense,
+    TResult Function(dynamic Month, dynamic Year, dynamic pdfLoading)?
+        filterExpense,
+    TResult Function(dynamic date)? filterExpenseByDate,
+    TResult Function(DateTime start, DateTime end)? filterExpenseByRange,
+    required TResult orElse(),
+  }) {
+    if (filterExpenseByRange != null) {
+      return filterExpenseByRange(start, end);
+    }
+    return orElse();
+  }
+
+  @override
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>({
+    required TResult Function(AddExpense value) addExpense,
+    required TResult Function(FetchExpense value) fetchExpense,
+    required TResult Function(UpdateExpense value) updateExpense,
+    required TResult Function(DeleteExpense value) deleteExpense,
+    required TResult Function(FilterExpense value) filterExpense,
+    required TResult Function(FilterExpenseByDate value) filterExpenseByDate,
+    required TResult Function(FilterExpenseByRange value) filterExpenseByRange,
+  }) {
+    return filterExpenseByRange(this);
+  }
+
+  @override
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>({
+    TResult? Function(AddExpense value)? addExpense,
+    TResult? Function(FetchExpense value)? fetchExpense,
+    TResult? Function(UpdateExpense value)? updateExpense,
+    TResult? Function(DeleteExpense value)? deleteExpense,
+    TResult? Function(FilterExpense value)? filterExpense,
+    TResult? Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult? Function(FilterExpenseByRange value)? filterExpenseByRange,
+  }) {
+    return filterExpenseByRange?.call(this);
+  }
+
+  @override
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>({
+    TResult Function(AddExpense value)? addExpense,
+    TResult Function(FetchExpense value)? fetchExpense,
+    TResult Function(UpdateExpense value)? updateExpense,
+    TResult Function(DeleteExpense value)? deleteExpense,
+    TResult Function(FilterExpense value)? filterExpense,
+    TResult Function(FilterExpenseByDate value)? filterExpenseByDate,
+    TResult Function(FilterExpenseByRange value)? filterExpenseByRange,
+    required TResult orElse(),
+  }) {
+    if (filterExpenseByRange != null) {
+      return filterExpenseByRange(this);
+    }
+    return orElse();
+  }
+}
+
+abstract class FilterExpenseByRange implements ExpenseEvent {
+  const factory FilterExpenseByRange(final DateTime start, final DateTime end) =
+      _$FilterExpenseByRangeImpl;
+
+  DateTime get start;
+  DateTime get end;
+
+  /// Create a copy of ExpenseEvent
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  _$$FilterExpenseByRangeImplCopyWith<_$FilterExpenseByRangeImpl>
+      get copyWith => throw _privateConstructorUsedError;
 }
 
 /// @nodoc

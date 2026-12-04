@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/BLOC/ACCOUNT_BLOC/account_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/BUDGET_BLOC/budget_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/CATEGORY_BLOC/category_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/MODELS/account_model.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/accounts_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/category_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/monthly_expense_calendar_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/calculatorWidget.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_alert_box.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/custom_textfield.dart';
@@ -17,14 +22,20 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
 
 class ExpensePage extends StatefulWidget {
   final bool openAddOnStart;
+  final bool embedded;
 
-  const ExpensePage({super.key, this.openAddOnStart = false});
+  const ExpensePage({
+    super.key,
+    this.openAddOnStart = false,
+    this.embedded = false,
+  });
 
   @override
   State<ExpensePage> createState() => _ExpensePageState();
 }
 
 class _ExpensePageState extends State<ExpensePage> {
+  final TextEditingController _titleController = TextEditingController();
   final TextEditingController _categoryController = TextEditingController();
   final TextEditingController _dateController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
@@ -38,6 +49,9 @@ class _ExpensePageState extends State<ExpensePage> {
   dynamic yearVar;
   dynamic categoryId;
   dynamic expenseId;
+  int? _selectedAccountId;
+  DateTime? _rangeStart;
+  DateTime? _rangeEnd;
   bool _syncBudgetOnNextLoad = false;
 
   @override
@@ -55,6 +69,7 @@ class _ExpensePageState extends State<ExpensePage> {
     _yearController.text = DateFormat('yyyy').format(now);
     monthVar = DateFormat('MMM').format(now);
     yearVar = DateFormat('yyyy').format(now);
+    context.read<AccountBloc?>()?.add(const LoadAccountsEvent());
     if (widget.openAddOnStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -66,6 +81,7 @@ class _ExpensePageState extends State<ExpensePage> {
 
   @override
   void dispose() {
+    _titleController.dispose();
     _categoryController.dispose();
     _dateController.dispose();
     _searchController.dispose();
@@ -89,10 +105,16 @@ class _ExpensePageState extends State<ExpensePage> {
     final colors = context.appColors;
     expenseId = null;
     categoryId = null;
+    _titleController.clear();
     _categoryController.clear();
     _dateController.clear();
     _expenseController.clear();
     _noteController.clear();
+    final accState = context.read<AccountBloc?>()?.state;
+    _selectedAccountId =
+        accState is AccountLoaded && accState.accounts.isNotEmpty
+            ? accState.accounts.first.id
+            : null;
     BlocProvider.of<CategoryBloc>(context).add(const FetchCategory());
 
     showModalBottomSheet(
@@ -150,7 +172,33 @@ class _ExpensePageState extends State<ExpensePage> {
     yearVar = DateFormat('yyyy').format(now);
     _dateFilterController.clear();
     _searchController.clear();
+    _rangeStart = null;
+    _rangeEnd = null;
     setState(() {});
+  }
+
+  Future<void> _pickRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      initialDateRange: DateTimeRange(
+        start: _rangeStart ?? DateTime(now.year, now.month, 1),
+        end: _rangeEnd ?? now,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _rangeStart = picked.start;
+        _rangeEnd = picked.end;
+        _dateFilterController.text =
+            '${DateFormat('dd MMM').format(picked.start)} - ${DateFormat('dd MMM yyyy').format(picked.end)}';
+      });
+      context.read<ExpenseBloc>().add(
+            ExpenseEvent.filterExpenseByRange(picked.start, picked.end),
+          );
+    }
   }
 
   Future<void> _pickFilterDate() async {
@@ -198,6 +246,7 @@ class _ExpensePageState extends State<ExpensePage> {
     return BlocListener<ExpenseBloc, ExpenseState>(
       listener: (context, state) {
         if (state is ExpenseLoaded) {
+          _titleController.clear();
           _categoryController.clear();
           _dateController.clear();
           _expenseController.clear();
@@ -205,10 +254,66 @@ class _ExpensePageState extends State<ExpensePage> {
           if (_syncBudgetOnNextLoad) {
             _syncBudgetOnNextLoad = false;
             context.read<BudgetBloc>().add(const BudgetEvent.fetchBudget());
+            context.read<AccountBloc?>()?.add(const LoadAccountsEvent());
           }
         }
       },
-      child: Scaffold(
+      child: widget.embedded
+          ? Stack(
+              children: [
+                ResponsiveBody(
+                  child: BlocBuilder<ExpenseBloc, ExpenseState>(
+                    builder: (context, state) {
+                      return state.when(
+                        loaded: (
+                          msg,
+                          ExpensedataModified,
+                          monthExp,
+                          dayExp,
+                          categoryExpense,
+                          totalMonthexpense,
+                          predictedExpense,
+                          eachDayTotalExpense,
+                          pdfLoading,
+                        ) =>
+                            _buildExpenseUi(
+                          context,
+                          ExpensedataModified,
+                          eachDayTotalExpense,
+                        ),
+                        loading: () => Center(
+                          child: CircularProgressIndicator(
+                            color: colors.accent,
+                          ),
+                        ),
+                        error: (msg) => Center(
+                          child: CircularProgressIndicator(
+                            color: colors.accent,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                Positioned(
+                  right: 16,
+                  bottom: 16,
+                  child: FloatingActionButton.extended(
+                    heroTag: 'expense_add_fab',
+                    backgroundColor: colors.accent,
+                    foregroundColor: colors.onAccent,
+                    elevation: 6,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      "Add Expense",
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    onPressed: _openAddExpenseSheet,
+                  ),
+                ),
+              ],
+            )
+          : Scaffold(
         backgroundColor: colors.background,
         drawer: const DrawerWidget(),
         body: Builder(
@@ -291,8 +396,70 @@ class _ExpensePageState extends State<ExpensePage> {
         children: [
           SheetHeader(
             title: isEdit ? "Edit Expense" : "New Expense",
-            subtitle: "Record spending with category, date, and optional note",
+            subtitle: "Record spending with title, account, category, and date",
           ),
+          CustomTextField(
+            controller: _titleController,
+            hintText: "Expense Title (e.g., Lunch, Groceries)",
+            widthSize: double.infinity,
+            icon: Icons.title_rounded,
+          ),
+          const SizedBox(height: 14),
+          if (context.read<AccountBloc?>() != null) ...[
+            BlocBuilder<AccountBloc, AccountState>(
+              builder: (ctx, accState) {
+                final accounts = accState is AccountLoaded
+                    ? accState.accounts
+                    : const <AccountModel>[];
+                if (_selectedAccountId == null && accounts.isNotEmpty) {
+                  _selectedAccountId = accounts.first.id;
+                }
+                if (accounts.isEmpty) {
+                  return OutlinedButton.icon(
+                    onPressed: () => openAccountEditorSheet(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Create Account to Pay From'),
+                  );
+                }
+                final validVal = accounts.any(
+                  (a) => a.id == _selectedAccountId,
+                )
+                    ? _selectedAccountId
+                    : accounts.first.id;
+                _selectedAccountId = validVal;
+                return DropdownButtonFormField<int>(
+                  initialValue: validVal,
+                  dropdownColor: colors.surface,
+                  style: TextStyle(color: colors.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Account *',
+                    prefixIcon: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: 'Add Account',
+                      icon: const Icon(Icons.add_circle_outline),
+                      onPressed: () => openAccountEditorSheet(context),
+                    ),
+                  ),
+                  items: accounts
+                      .map(
+                        (a) => DropdownMenuItem<int>(
+                          value: a.id,
+                          child: Text(
+                            '${a.name} (₹${a.currentBalance.toStringAsFixed(2)})',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    _selectedAccountId = val;
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+          ],
           CustomTextField(
             readonly: true,
             controller: _categoryController,
@@ -376,7 +543,20 @@ class _ExpensePageState extends State<ExpensePage> {
           CustomButton(
             title: isEdit ? 'Update Expense' : 'Save Expense',
             ontap: () {
-              if (_categoryController.text.isEmpty) {
+              final accBloc = context.read<AccountBloc?>();
+              final hasAccounts = accBloc != null &&
+                  accBloc.state is AccountLoaded &&
+                  (accBloc.state as AccountLoaded).accounts.isNotEmpty;
+              if (_titleController.text.trim().isEmpty) {
+                alertBoxMessage(context, 'Enter Expense Title ...!');
+              } else if (accBloc != null && !hasAccounts) {
+                alertBoxMessage(
+                  context,
+                  'Create an account before adding expenses.',
+                );
+              } else if (accBloc != null && _selectedAccountId == null) {
+                alertBoxMessage(context, 'Select Account ...!');
+              } else if (_categoryController.text.isEmpty) {
                 alertBoxMessage(context, 'Select Category ...!');
               } else if (_dateController.text.isEmpty) {
                 alertBoxMessage(context, 'Select Date ...!');
@@ -392,6 +572,8 @@ class _ExpensePageState extends State<ExpensePage> {
                       _categoryController.text,
                       categoryId,
                       _noteController.text.trim(),
+                      title: _titleController.text.trim(),
+                      accountId: _selectedAccountId,
                     ),
                   );
                   expenseId = null;
@@ -404,11 +586,14 @@ class _ExpensePageState extends State<ExpensePage> {
                       expenseId,
                       categoryId,
                       _noteController.text.trim(),
+                      title: _titleController.text.trim(),
+                      accountId: _selectedAccountId,
                     ),
                   );
                   expenseId = null;
                 }
 
+                _titleController.clear();
                 _categoryController.clear();
                 _dateController.clear();
                 _expenseController.clear();
@@ -438,18 +623,128 @@ class _ExpensePageState extends State<ExpensePage> {
     final List filteredExpenses = query.isEmpty
         ? expensedataModified
         : expensedataModified.where((item) {
+            final title = (item['TITLE'] ?? '').toString().toLowerCase();
             final category =
                 (item['CATEG_NAME'] ?? '').toString().toLowerCase();
             final note = (item['NOTE'] ?? '').toString().toLowerCase();
-            return category.contains(query) || note.contains(query);
+            return title.contains(query) ||
+                category.contains(query) ||
+                note.contains(query);
           }).toList();
 
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(width * 0.04, 14, width * 0.04, 10),
+          padding: EdgeInsets.fromLTRB(width * 0.04, 10, width * 0.04, 10),
           child: Column(
             children: [
+              Builder(
+                builder: (context) {
+                  final accBloc = context.read<AccountBloc?>();
+                  final accState = accBloc?.state;
+                  final double lifetimeExpenses = accState is AccountLoaded
+                      ? accState.totalRecordedExpenses
+                      : filteredExpenses.fold<double>(
+                          0.0,
+                          (sum, e) =>
+                              sum +
+                              (double.tryParse((e['AMOUNT'] ?? '0').toString()) ??
+                                  0.0),
+                        );
+                  final isDark = Theme.of(context).brightness == Brightness.dark;
+                  final expenseColor = isDark
+                      ? const Color(0xFFFB7185)
+                      : const Color(0xFFE11D48);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: expenseColor.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.north_east_rounded,
+                          color: expenseColor,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Total Recorded Expenses',
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '₹${NumberFormat('#,##0.00', 'en_IN').format(lifetimeExpenses)}',
+                          style: TextStyle(
+                            color: expenseColor,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const CreateCategory(),
+                              ),
+                            );
+                            if (context.mounted) {
+                              context
+                                  .read<CategoryBloc>()
+                                  .add(const FetchCategory());
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.category_outlined,
+                                  size: 14,
+                                  color: colors.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Categories',
+                                  style: TextStyle(
+                                    color: colors.accent,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               _dateFilterController.text.isNotEmpty
                   ? Row(
                       children: [
@@ -558,7 +853,7 @@ class _ExpensePageState extends State<ExpensePage> {
                           child: isCurrentMonthYear
                               ? expenseFilterTextField(
                                   controller: _dateFilterController,
-                                  hintText: 'Filter Date',
+                                  hintText: 'Day',
                                   widthSize: double.infinity,
                                   readonly: true,
                                   textFieldOnTap: _pickFilterDate,
@@ -567,6 +862,33 @@ class _ExpensePageState extends State<ExpensePage> {
                                   title: "Reset",
                                   ontap: _resetFilters,
                                 ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Custom Date Range',
+                          onPressed: _pickRange,
+                          icon: Icon(
+                            Icons.date_range_rounded,
+                            color: colors.accent,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Monthly Calendar',
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MonthlyExpenseCalendarPage(
+                                  initialMonth: monthVar?.toString(),
+                                  initialYear: yearVar?.toString(),
+                                ),
+                              ),
+                            );
+                          },
+                          icon: Icon(
+                            Icons.calendar_month_rounded,
+                            color: colors.textPrimary,
+                          ),
                         ),
                       ],
                     ),
@@ -645,6 +967,10 @@ class _ExpensePageState extends State<ExpensePage> {
                         item['DATE'] != filteredExpenses[index - 1]['DATE'];
                     final String categoryName =
                         (item['CATEG_NAME'] ?? '').toString();
+                    final String titleText =
+                        (item['TITLE'] ?? '').toString().trim();
+                    final String accountName =
+                        (item['ACCOUNT_NAME'] ?? '').toString().trim();
                     final String noteText =
                         (item['NOTE'] ?? '').toString().trim();
 
@@ -710,13 +1036,26 @@ class _ExpensePageState extends State<ExpensePage> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            categoryName,
+                                            titleText.isNotEmpty
+                                                ? titleText
+                                                : categoryName,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: colors.textPrimary,
                                               fontSize: 15,
                                               fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            accountName.isNotEmpty
+                                                ? '$categoryName • $accountName'
+                                                : categoryName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: colors.textSecondary,
+                                              fontSize: 12,
                                             ),
                                           ),
                                           if (noteText.isNotEmpty) ...[
@@ -749,6 +1088,8 @@ class _ExpensePageState extends State<ExpensePage> {
                                       icon: Icons.edit_outlined,
                                       color: colors.accentCyan,
                                       onTap: () {
+                                        _titleController.text =
+                                            (item['TITLE'] ?? '').toString();
                                         _categoryController.text =
                                             item['CATEG_NAME'].toString();
                                         _dateController.text =
@@ -757,6 +1098,8 @@ class _ExpensePageState extends State<ExpensePage> {
                                             item['AMOUNT'].toString();
                                         _noteController.text =
                                             (item['NOTE'] ?? '').toString();
+                                        _selectedAccountId =
+                                            item['ACCOUNT_ID'] as int?;
                                         categoryId = item['CATEG_ID'];
                                         expenseId = item['EXPENSE_ID'];
 

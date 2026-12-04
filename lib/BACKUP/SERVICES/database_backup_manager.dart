@@ -55,6 +55,7 @@ class DatabaseBackupManager {
   static const List<String> _allTables = [
     'CATEGORY',
     'EXPENSE',
+    'INCOME',
     'BUDGET',
     'WORKOUT',
     'WORKOUT_LOG',
@@ -153,7 +154,7 @@ class DatabaseBackupManager {
     final metadata = BackupMetadata(
       appName: 'Track Mate',
       backupFormatVersion: 2,
-      schemaVersion: 7,
+      schemaVersion: 8,
       createdAt: DateTime.now().toIso8601String(),
       tableCounts: counts,
       checksumSha256: dbChecksum,
