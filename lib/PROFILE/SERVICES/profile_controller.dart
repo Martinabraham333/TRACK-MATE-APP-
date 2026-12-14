@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/PROFILE/MODELS/profile_model.dart';
 
@@ -84,8 +84,7 @@ class ProfileController extends ChangeNotifier {
     final sourceFile = File(sourcePath);
     if (!await sourceFile.exists()) return sourcePath;
 
-    final dbDir = await getDatabasesPath();
-    final appDir = Directory(dbDir).parent;
+    final appDir = await getApplicationDocumentsDirectory();
     final ext = sourcePath.contains('.')
         ? sourcePath.split('.').last.toLowerCase()
         : 'jpg';

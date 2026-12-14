@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1052569595036",
+    "project_id": "thaalam-life-tracker",
+    "storage_bucket": "thaalam-life-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1052569595036:android:6b837a424ca61af78b9159",
+        "android_client_info": {
+          "package_name": "com.example.track_mate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBXVUb08up9gk-nFAF1AQ6GrvK_KD8MaXo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1052569595036:android:5085019c35d953518b9159",
+        "android_client_info": {
+          "package_name": "com.martin.thaalam"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBXVUb08up9gk-nFAF1AQ6GrvK_KD8MaXo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

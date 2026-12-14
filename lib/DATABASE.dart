@@ -1,276 +1,147 @@
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:track_mate/firebase_options.dart';
 
-late Database db;
+class FirebaseDatabaseService {
+  FirebaseDatabaseService._();
+  static final FirebaseDatabaseService instance = FirebaseDatabaseService._();
 
-Future<bool> checkDatabaseExists() async {
-  try {
-    final dbPath = p.join(await getDatabasesPath(), 'trackmate.db');
-    return await databaseExists(dbPath);
-  } catch (_) {
-    return false;
+  static const List<String> allCollections = [
+    'CATEGORY',
+    'EXPENSE',
+    'BUDGET',
+    'INCOME',
+    'ACCOUNTS',
+    'WORKOUT',
+    'WORKOUT_LOG',
+    'exercises',
+    'workouts',
+    'workout_details',
+    'DIARY_ENTRY',
+    'QUICK_NOTE',
+    'REMINDER',
+    'RECYCLE_BIN',
+  ];
+
+  FirebaseFirestore get firestore => FirebaseFirestore.instance;
+
+  String? get maybeUid => FirebaseAuth.instance.currentUser?.uid;
+
+  String get currentUid {
+    final uid = maybeUid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('No authenticated user signed in.');
+    }
+    return uid;
   }
-}
 
-initDatabase() async {
-  try {
-    db = await openDatabase(
-      'trackmate.db',
-      version: 10,
-      onCreate: (db, version) async {
-        await db.execute(
-            'CREATE TABLE CATEGORY (CATEG_ID INTEGER PRIMARY KEY, CATEG_NAME TEXT)');
+  DocumentReference<Map<String, dynamic>> get userDoc =>
+      firestore.collection('users').doc(currentUid);
 
-        await db.execute(
-            'CREATE TABLE EXPENSE (EXPENSE_ID INTEGER PRIMARY KEY, AMOUNT REAL, DATE TEXT, CATEG_ID INTEGER, NOTE TEXT, TITLE TEXT NOT NULL DEFAULT \'\', ACCOUNT_ID INTEGER, FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
+  CollectionReference<Map<String, dynamic>> collection(String name) =>
+      userDoc.collection(name);
 
-        await db.execute(
-            'CREATE TABLE BUDGET ('
-            'BUDGET_ID INTEGER PRIMARY KEY, '
-            'CATEG_ID INTEGER, '
-            'BUDGET_AMOUNT REAL, '
-            'DATE TEXT, '
-            'FOREIGN KEY(CATEG_ID) REFERENCES CATEGORY(CATEG_ID) ON DELETE CASCADE)');
+  DocumentReference<Map<String, dynamic>> get _countersDoc =>
+      userDoc.collection('_meta').doc('counters');
 
-        await _createWorkoutAndDiaryTables(db);
-        await _createMoneyAccountsAndMigrate(db);
-        await _createRecycleBinTable(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await db.execute('ALTER TABLE EXPENSE ADD COLUMN NOTE TEXT');
-        }
-        if (oldVersion < 3) {
-          await _createWorkoutAndDiaryTables(db);
-        }
-        if (oldVersion < 4) {
-          await _createNotesTable(db);
-        }
-        if (oldVersion < 5) {
-          await _createRemindersTable(db);
-        }
-        if (oldVersion < 6) {
-          await _createWorkoutTrackerTables(db);
-        }
-        if (oldVersion < 7) {
-          await _upgradeWorkoutDetailsToV7(db);
-        }
-        if (oldVersion < 8) {
-          await _createIncomeTable(db);
-        }
-        if (oldVersion < 9) {
-          await _createMoneyAccountsAndMigrate(db);
-        }
-        if (oldVersion < 10) {
-          await _createRecycleBinTable(db);
-        }
-      },
-      onOpen: (db) async {
-    
-        await db.execute('PRAGMA FOREIGN_KEYS=ON');
-        await _seedDefaultExercisesIfEmpty(db);
+  /// Generates a sequential positive integer ID for the given collection.
+  /// Preserves the exact integer-keyed schema of the app across Firestore.
+  Future<int> nextId(String collectionName) async {
+    try {
+      return await firestore.runTransaction<int>((txn) async {
+        final snap = await txn.get(_countersDoc);
+        final current =
+            (snap.data()?[collectionName] as num?)?.toInt() ?? 0;
+        final next = current + 1;
+        txn.set(
+          _countersDoc,
+          {collectionName: next},
+          SetOptions(merge: true),
+        );
+        return next;
+      });
+    } catch (_) {
+      // Offline / fallback: use a 31-bit safe positive integer.
+      return DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF;
+    }
+  }
 
- List<Map<String, dynamic>> existingCategories = await db.query('CATEGORY');
+  /// Ensures user profile document and default categories & exercises exist.
+  Future<void> ensureUserSeeded({User? user}) async {
+    final activeUser = user ?? FirebaseAuth.instance.currentUser;
+    if (activeUser == null) return;
 
-     if (existingCategories.isEmpty) {  // Insert only if table is empty
-          Batch batch = db.batch();
-          List<String> categories = [
-            'Food',
-            'Transportation',
-            'Entertainment',
-            'Shopping',
-            'Healthcare',
-            'Education',
-            'Bills & Utilities',
-            'Rent',
-            'Investments',
-        
-            'Travel',
-            'Personal Care',
-            'Subscriptions',
-            'Others',
-            'Savings',
-            'No Expense Added'
-          ];
+    try {
+      final uDoc = firestore.collection('users').doc(activeUser.uid);
+      await uDoc
+          .set(
+            {
+              'uid': activeUser.uid,
+              'email': activeUser.email ?? '',
+              'displayName': activeUser.displayName ?? '',
+              'updatedAt': DateTime.now().toIso8601String(),
+            },
+            SetOptions(merge: true),
+          )
+          .timeout(const Duration(seconds: 4));
 
-          for (String category in categories) {
-            batch.rawInsert('INSERT INTO CATEGORY (CATEG_NAME) VALUES (?)', [category]);
-          }
-          await batch.commit();
-          print("Categories inserted as this is the first app launch.");
-        } else {
-          print("Categories already present.");
-        }
-      },
+      await _seedDefaultCategoriesIfEmpty(uDoc)
+          .timeout(const Duration(seconds: 4));
+      await _seedDefaultExercisesIfEmpty(uDoc)
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // Do not block app startup if Firestore is offline or not yet provisioned.
+    }
+  }
+
+  Future<void> _seedDefaultCategoriesIfEmpty(
+    DocumentReference<Map<String, dynamic>> uDoc,
+  ) async {
+    final categCol = uDoc.collection('CATEGORY');
+    final existing = await categCol.limit(1).get();
+    if (existing.docs.isNotEmpty) return;
+
+    const categories = <String>[
+      'Food',
+      'Transportation',
+      'Entertainment',
+      'Shopping',
+      'Healthcare',
+      'Education',
+      'Bills & Utilities',
+      'Rent',
+      'Investments',
+      'Travel',
+      'Personal Care',
+      'Subscriptions',
+      'Others',
+      'Savings',
+      'No Expense Added',
+    ];
+
+    final batch = firestore.batch();
+    for (int i = 0; i < categories.length; i++) {
+      final id = i + 1;
+      batch.set(categCol.doc(id.toString()), {
+        'CATEG_ID': id,
+        'CATEG_NAME': categories[i],
+      });
+    }
+    batch.set(
+      uDoc.collection('_meta').doc('counters'),
+      {'CATEGORY': categories.length},
+      SetOptions(merge: true),
     );
-    print("DATABASE INITIALIZED...");
-  } catch (e) {
-    print("DATABASE ERROR: $e");
-  }
-}
-
-
-
-
-
-Future<void> _createWorkoutAndDiaryTables(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS WORKOUT (
-      WORKOUT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      NAME TEXT NOT NULL,
-      DESCRIPTION TEXT,
-      TYPE TEXT NOT NULL,
-      TARGET_DURATION INTEGER,
-      CREATED_AT TEXT NOT NULL
-    )
-  ''');
-
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS WORKOUT_LOG (
-      LOG_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      WORKOUT_ID INTEGER NOT NULL,
-      DATE TEXT NOT NULL,
-      COMPLETED_AT TEXT NOT NULL,
-      DURATION_MINUTES INTEGER,
-      SESSIONS_COUNT INTEGER NOT NULL DEFAULT 1,
-      NOTES TEXT,
-      FOREIGN KEY(WORKOUT_ID) REFERENCES WORKOUT(WORKOUT_ID) ON DELETE CASCADE
-    )
-  ''');
-
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS DIARY_ENTRY (
-      ENTRY_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      DATE TEXT NOT NULL UNIQUE,
-      CIPHERTEXT TEXT NOT NULL,
-      NONCE TEXT NOT NULL,
-      MAC TEXT NOT NULL,
-      UPDATED_AT TEXT NOT NULL
-    )
-  ''');
-
-  await _createNotesTable(db);
-  await _createRemindersTable(db);
-  await _createWorkoutTrackerTables(db);
-  await _createIncomeTable(db);
-}
-
-Future<void> _createIncomeTable(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS INCOME (
-      INCOME_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      TITLE TEXT NOT NULL,
-      AMOUNT REAL NOT NULL,
-      DATE TEXT NOT NULL,
-      CATEGORY TEXT NOT NULL DEFAULT 'Other',
-      DESCRIPTION TEXT NOT NULL DEFAULT '',
-      ACCOUNT_ID INTEGER,
-      CREATED_AT TEXT NOT NULL
-    )
-  ''');
-}
-
-Future<void> _createMoneyAccountsAndMigrate(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS ACCOUNTS (
-      ACCOUNT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      NAME TEXT NOT NULL,
-      TYPE TEXT NOT NULL,
-      OPENING_BALANCE REAL NOT NULL DEFAULT 0,
-      CREATED_AT TEXT NOT NULL,
-      UPDATED_AT TEXT NOT NULL
-    )
-  ''');
-
-  final incomeCols = await db.rawQuery('PRAGMA table_info(INCOME)');
-  final incomeColNames =
-      incomeCols.map((c) => (c['name'] ?? '').toString().toUpperCase()).toSet();
-  if (!incomeColNames.contains('ACCOUNT_ID')) {
-    await db.execute('ALTER TABLE INCOME ADD COLUMN ACCOUNT_ID INTEGER');
+    await batch.commit();
   }
 
-  final expenseCols = await db.rawQuery('PRAGMA table_info(EXPENSE)');
-  final expenseColNames =
-      expenseCols.map((c) => (c['name'] ?? '').toString().toUpperCase()).toSet();
-  if (!expenseColNames.contains('ACCOUNT_ID')) {
-    await db.execute('ALTER TABLE EXPENSE ADD COLUMN ACCOUNT_ID INTEGER');
-  }
-  if (!expenseColNames.contains('TITLE')) {
-    await db.execute(
-      "ALTER TABLE EXPENSE ADD COLUMN TITLE TEXT NOT NULL DEFAULT ''",
-    );
-  }
-}
-
-Future<void> _createWorkoutTrackerTables(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS exercises (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      category TEXT NOT NULL,
-      is_custom INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    )
-  ''');
-
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS workouts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      workout_date TEXT NOT NULL UNIQUE,
-      notes TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'unfinished',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )
-  ''');
-
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS workout_details (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      workout_id INTEGER NOT NULL,
-      exercise_id INTEGER NOT NULL,
-      sets INTEGER NOT NULL DEFAULT 3,
-      reps INTEGER NOT NULL DEFAULT 10,
-      weight REAL NOT NULL DEFAULT 0,
-      measurement_type TEXT NOT NULL DEFAULT 'reps',
-      target_value REAL NOT NULL DEFAULT 10,
-      completed_value REAL NOT NULL DEFAULT 0,
-      is_completed INTEGER NOT NULL DEFAULT 0,
-      is_skipped INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      FOREIGN KEY(workout_id) REFERENCES workouts(id) ON DELETE CASCADE,
-      FOREIGN KEY(exercise_id) REFERENCES exercises(id) ON DELETE RESTRICT
-    )
-  ''');
-}
-
-Future<void> _upgradeWorkoutDetailsToV7(Database db) async {
-  final cols = await db.rawQuery('PRAGMA table_info(workout_details)');
-  final names = cols.map((c) => (c['name'] ?? '').toString()).toSet();
-  if (!names.contains('measurement_type')) {
-    await db.execute(
-      "ALTER TABLE workout_details ADD COLUMN measurement_type TEXT NOT NULL DEFAULT 'sets_reps'",
-    );
-  }
-  if (!names.contains('target_value')) {
-    await db.execute(
-      'ALTER TABLE workout_details ADD COLUMN target_value REAL NOT NULL DEFAULT 3',
-    );
-  }
-  if (!names.contains('completed_value')) {
-    await db.execute(
-      'ALTER TABLE workout_details ADD COLUMN completed_value REAL NOT NULL DEFAULT 0',
-    );
-  }
-  await _seedDefaultExercisesIfEmpty(db);
-}
-
-Future<void> _seedDefaultExercisesIfEmpty(Database db) async {
-  try {
-    final existing = await db.query('exercises', columns: ['name']);
-    final existingNames = existing
-        .map((r) => (r['name'] ?? '').toString().trim().toLowerCase())
-        .toSet();
+  Future<void> _seedDefaultExercisesIfEmpty(
+    DocumentReference<Map<String, dynamic>> uDoc,
+  ) async {
+    final exCol = uDoc.collection('exercises');
+    final existing = await exCol.limit(1).get();
+    if (existing.docs.isNotEmpty) return;
 
     final nowIso = DateTime.now().toIso8601String();
     const defaults = <(String, String)>[
@@ -287,73 +158,67 @@ Future<void> _seedDefaultExercisesIfEmpty(Database db) async {
       ('Yoga', 'Other'),
     ];
 
-    final batch = db.batch();
-    bool hasInserts = false;
-    for (final item in defaults) {
-      if (!existingNames.contains(item.$1.toLowerCase())) {
-        batch.insert('exercises', {
-          'name': item.$1,
-          'category': item.$2,
-          'is_custom': 0,
-          'created_at': nowIso,
-        });
-        hasInserts = true;
+    final batch = firestore.batch();
+    for (int i = 0; i < defaults.length; i++) {
+      final id = i + 1;
+      batch.set(exCol.doc(id.toString()), {
+        'id': id,
+        'name': defaults[i].$1,
+        'category': defaults[i].$2,
+        'is_custom': 0,
+        'created_at': nowIso,
+      });
+    }
+    batch.set(
+      uDoc.collection('_meta').doc('counters'),
+      {'exercises': defaults.length},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
+  /// Clears all Firestore collections for the currently signed-in user.
+  Future<void> clearAllUserData() async {
+    if (maybeUid == null) return;
+    for (final colName in allCollections) {
+      await _deleteCollection(collection(colName));
+    }
+    await _countersDoc.delete();
+  }
+
+  Future<void> _deleteCollection(
+    CollectionReference<Map<String, dynamic>> col,
+  ) async {
+    const batchSize = 400;
+    while (true) {
+      final snap = await col.limit(batchSize).get();
+      if (snap.docs.isEmpty) break;
+      final batch = firestore.batch();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
       }
+      await batch.commit();
+      if (snap.docs.length < batchSize) break;
     }
-    if (hasInserts) {
-      await batch.commit(noResult: true);
-    }
-  } catch (_) {}
-}
-
-Future<void> _createNotesTable(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS QUICK_NOTE (
-      NOTE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      TITLE TEXT NOT NULL,
-      CONTENT TEXT NOT NULL,
-      CREATED_AT TEXT NOT NULL,
-      UPDATED_AT TEXT NOT NULL
-    )
-  ''');
-}
-
-Future<void> _createRemindersTable(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS REMINDER (
-      REMINDER_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      TITLE TEXT NOT NULL,
-      DESCRIPTION TEXT NOT NULL DEFAULT '',
-      SCHEDULED_AT TEXT NOT NULL,
-      IS_COMPLETED INTEGER NOT NULL DEFAULT 0,
-      SOUND_NAME TEXT NOT NULL DEFAULT 'reminder_bell',
-      CREATED_AT TEXT NOT NULL,
-      UPDATED_AT TEXT NOT NULL
-    )
-  ''');
-}
-
-Future<void> _createRecycleBinTable(Database db) async {
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS RECYCLE_BIN (
-      BIN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-      ITEM_TYPE TEXT NOT NULL,
-      ORIGINAL_ID INTEGER NOT NULL,
-      TITLE TEXT NOT NULL,
-      SUBTITLE TEXT NOT NULL DEFAULT '',
-      PAYLOAD_JSON TEXT NOT NULL,
-      DELETED_AT TEXT NOT NULL
-    )
-  ''');
-}
-
-Future<void> resetDatabase() async {
-  try {
-    // Delete the existing database
-    await deleteDatabase('trackmate.db');
-    print("Old database removed.");
-  } catch (e) {
-    print("Error deleting database: $e");
   }
 }
 
+Future<bool> checkDatabaseExists() async {
+  return FirebaseAuth.instance.currentUser != null;
+}
+
+Future<void> initDatabase() async {
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
+  if (FirebaseAuth.instance.currentUser != null) {
+    // Run seeding in the background so runApp() is never blocked on startup.
+    FirebaseDatabaseService.instance.ensureUserSeeded();
+  }
+}
+
+Future<void> resetDatabase() async {
+  await FirebaseDatabaseService.instance.clearAllUserData();
+}

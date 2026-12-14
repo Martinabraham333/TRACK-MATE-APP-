@@ -1,6 +1,7 @@
 import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:track_mate/BACKUP/SCREENS/welcome_restore_page.dart';
+import 'package:track_mate/AUTH/SCREENS/auth_screen.dart';
+import 'package:track_mate/AUTH/SERVICES/auth_service.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DASHBOARD/main_dashboard.dart';
 import 'package:track_mate/PROFILE/SCREENS/profile_page.dart';
@@ -25,10 +26,11 @@ class _SplashScreenState extends State<SplashScreen> {
   Future<void> _navigateToHome() async {
     await Future.delayed(const Duration(seconds: 3));
     if (!mounted) return;
+    final user = AuthService.instance.currentUser;
     final setupDone =
         ProfileProvider.maybeOf(context)?.profile.setupCompleted ?? true;
-    final Widget destination = widget.showRestoreWelcome
-        ? const WelcomeRestorePage()
+    final Widget destination = user == null
+        ? const AuthScreen()
         : (setupDone
             ? const MainDashboard()
             : const ProfilePage(isOnboarding: true));

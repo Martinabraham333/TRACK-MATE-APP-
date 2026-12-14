@@ -1,10 +1,11 @@
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/income_model.dart';
 import 'package:track_mate/RECYCLE_BIN/MODELS/recycle_bin_model.dart';
 import 'package:track_mate/RECYCLE_BIN/REPOSITORIES/recycle_bin_repository.dart';
 
 class IncomeRepository {
+  final _db = FirebaseDatabaseService.instance;
+
   Future<int> addIncome({
     required String title,
     required double amount,
@@ -20,7 +21,9 @@ class IncomeRepository {
     if (!amount.isFinite || amount <= 0) {
       throw ArgumentError('Income amount must be greater than zero.');
     }
-    final id = await db.insert('INCOME', {
+    final id = await _db.nextId('INCOME');
+    await _db.collection('INCOME').doc(id.toString()).set({
+      'INCOME_ID': id,
       'TITLE': trimmedTitle,
       'AMOUNT': amount,
       'DATE': date.trim(),
@@ -29,7 +32,6 @@ class IncomeRepository {
       'ACCOUNT_ID': accountId,
       'CREATED_AT': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
     return id;
   }
 
@@ -49,64 +51,68 @@ class IncomeRepository {
     if (!amount.isFinite || amount <= 0) {
       throw ArgumentError('Income amount must be greater than zero.');
     }
-    await db.update(
-      'INCOME',
-      {
-        'TITLE': trimmedTitle,
-        'AMOUNT': amount,
-        'DATE': date.trim(),
-        'CATEGORY': category.trim().isEmpty ? 'Other' : category.trim(),
-        'DESCRIPTION': description.trim(),
-        'ACCOUNT_ID': accountId,
-      },
-      where: 'INCOME_ID = ?',
-      whereArgs: [id],
-    );
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('INCOME').doc(id.toString()).update({
+      'TITLE': trimmedTitle,
+      'AMOUNT': amount,
+      'DATE': date.trim(),
+      'CATEGORY': category.trim().isEmpty ? 'Other' : category.trim(),
+      'DESCRIPTION': description.trim(),
+      'ACCOUNT_ID': accountId,
+    });
   }
 
   Future<void> deleteIncome(int id) async {
-    await db.transaction((txn) async {
-      final rows = await txn.query(
-        'INCOME',
-        where: 'INCOME_ID = ?',
-        whereArgs: [id],
-        limit: 1,
+    final docRef = _db.collection('INCOME').doc(id.toString());
+    final snap = await docRef.get();
+    if (snap.exists && snap.data() != null) {
+      final row = Map<String, dynamic>.from(snap.data()!);
+      final amount = (row['AMOUNT'] as num?)?.toDouble() ?? 0.0;
+      final category = (row['CATEGORY'] ?? 'Other').toString();
+      final date = (row['DATE'] ?? '').toString();
+      await RecycleBinRepository.archiveRecord(
+        type: RecycleBinItemType.income,
+        originalId: id,
+        title: (row['TITLE'] ?? 'Income').toString(),
+        subtitle: '+₹${amount.toStringAsFixed(2)} • $category • $date',
+        payload: row,
       );
-      if (rows.isNotEmpty) {
-        final row = rows.first;
-        final amount = (row['AMOUNT'] as num?)?.toDouble() ?? 0.0;
-        final category = (row['CATEGORY'] ?? 'Other').toString();
-        final date = (row['DATE'] ?? '').toString();
-        await RecycleBinRepository.archiveRecord(
-          executor: txn,
-          type: RecycleBinItemType.income,
-          originalId: id,
-          title: (row['TITLE'] ?? 'Income').toString(),
-          subtitle: '+₹${amount.toStringAsFixed(2)} • $category • $date',
-          payload: Map<String, dynamic>.from(row),
-        );
-      }
-      await txn.delete('INCOME', where: 'INCOME_ID = ?', whereArgs: [id]);
-    });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+      await docRef.delete();
+    }
   }
 
   Future<List<IncomeModel>> fetchAllIncome() async {
-    final rows = await db.rawQuery('''
-      SELECT i.*, COALESCE(a.NAME, '') AS ACCOUNT_NAME
-      FROM INCOME i
-      LEFT JOIN ACCOUNTS a ON i.ACCOUNT_ID = a.ACCOUNT_ID
-      ORDER BY i.INCOME_ID DESC
-    ''');
-    return rows.map(IncomeModel.fromMap).toList();
+    final results = await Future.wait([
+      _db.collection('INCOME').orderBy('INCOME_ID', descending: true).get(),
+      _db.collection('ACCOUNTS').get(),
+    ]);
+
+    final Map<int, String> accountNames = {};
+    for (final doc in results[1].docs) {
+      final d = doc.data();
+      final id = (d['ACCOUNT_ID'] as num?)?.toInt();
+      if (id != null) accountNames[id] = (d['NAME'] ?? '').toString();
+    }
+
+    return results[0].docs.map((doc) {
+      final row = Map<String, dynamic>.from(doc.data());
+      final accountId = (row['ACCOUNT_ID'] as num?)?.toInt();
+      row['ACCOUNT_NAME'] =
+          accountId != null ? (accountNames[accountId] ?? '') : '';
+      return IncomeModel.fromMap(row);
+    }).toList();
   }
 
   Future<double> monthlyIncome(String month, String year) async {
-    final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(AMOUNT), 0) AS MONTH_INCOME FROM INCOME WHERE SUBSTR(DATE, 1, 3) = ? AND SUBSTR(DATE, 8, 4) = ?',
-      [month, year],
-    );
-    return (rows.first['MONTH_INCOME'] as num?)?.toDouble() ?? 0.0;
+    final snap = await _db.collection('INCOME').get();
+    double total = 0.0;
+    for (final doc in snap.docs) {
+      final dateStr = (doc.data()['DATE'] ?? '').toString();
+      if (dateStr.length >= 11 &&
+          dateStr.substring(0, 3) == month &&
+          dateStr.substring(7, 11) == year) {
+        total += (doc.data()['AMOUNT'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    return total;
   }
 }

@@ -1,4 +1,3 @@
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/account_model.dart';
 
@@ -33,41 +32,35 @@ class AccountSummarySnapshot {
 }
 
 class AccountRepository {
+  final _db = FirebaseDatabaseService.instance;
+
   Future<AccountSummarySnapshot> fetchSummarySnapshot() async {
-    final accountRows =
-        await db.query('ACCOUNTS', orderBy: 'ACCOUNT_ID ASC');
+    final results = await Future.wait([
+      _db.collection('ACCOUNTS').orderBy('ACCOUNT_ID').get(),
+      _db.collection('INCOME').get(),
+      _db.collection('EXPENSE').get(),
+    ]);
 
-    final incomeRows = await db.rawQuery('''
-      SELECT ACCOUNT_ID,
-             COALESCE(SUM(AMOUNT), 0) AS TOTAL,
-             COUNT(*) AS CNT
-      FROM INCOME
-      GROUP BY ACCOUNT_ID
-    ''');
-
-    final expenseRows = await db.rawQuery('''
-      SELECT ACCOUNT_ID,
-             COALESCE(SUM(AMOUNT), 0) AS TOTAL,
-             COUNT(*) AS CNT
-      FROM EXPENSE
-      GROUP BY ACCOUNT_ID
-    ''');
+    final accountDocs = results[0].docs;
+    final incomeDocs = results[1].docs;
+    final expenseDocs = results[2].docs;
 
     final Map<int, double> incomeByAccount = {};
     final Map<int, int> incomeCountByAccount = {};
     double totalIncome = 0.0;
     int unassignedIncomeCount = 0;
 
-    for (final row in incomeRows) {
-      final total = (row['TOTAL'] as num?)?.toDouble() ?? 0.0;
-      final cnt = (row['CNT'] as num?)?.toInt() ?? 0;
-      totalIncome += total;
+    for (final doc in incomeDocs) {
+      final row = doc.data();
+      final amount = (row['AMOUNT'] as num?)?.toDouble() ?? 0.0;
+      totalIncome += amount;
       final accountId = (row['ACCOUNT_ID'] as num?)?.toInt();
       if (accountId == null) {
-        unassignedIncomeCount += cnt;
+        unassignedIncomeCount++;
       } else {
-        incomeByAccount[accountId] = total;
-        incomeCountByAccount[accountId] = cnt;
+        incomeByAccount[accountId] = (incomeByAccount[accountId] ?? 0.0) + amount;
+        incomeCountByAccount[accountId] =
+            (incomeCountByAccount[accountId] ?? 0) + 1;
       }
     }
 
@@ -76,20 +69,23 @@ class AccountRepository {
     double totalExpenses = 0.0;
     int unassignedExpenseCount = 0;
 
-    for (final row in expenseRows) {
-      final total = (row['TOTAL'] as num?)?.toDouble() ?? 0.0;
-      final cnt = (row['CNT'] as num?)?.toInt() ?? 0;
-      totalExpenses += total;
+    for (final doc in expenseDocs) {
+      final row = doc.data();
+      final amount = (row['AMOUNT'] as num?)?.toDouble() ?? 0.0;
+      totalExpenses += amount;
       final accountId = (row['ACCOUNT_ID'] as num?)?.toInt();
       if (accountId == null) {
-        unassignedExpenseCount += cnt;
+        unassignedExpenseCount++;
       } else {
-        expenseByAccount[accountId] = total;
-        expenseCountByAccount[accountId] = cnt;
+        expenseByAccount[accountId] =
+            (expenseByAccount[accountId] ?? 0.0) + amount;
+        expenseCountByAccount[accountId] =
+            (expenseCountByAccount[accountId] ?? 0) + 1;
       }
     }
 
-    final accounts = accountRows.map((row) {
+    final accounts = accountDocs.map((doc) {
+      final row = doc.data();
       final id = (row['ACCOUNT_ID'] as num).toInt();
       final inc = incomeByAccount[id] ?? 0.0;
       final exp = expenseByAccount[id] ?? 0.0;
@@ -129,14 +125,15 @@ class AccountRepository {
       throw ArgumentError('Opening balance must be a valid number.');
     }
     final now = DateTime.now().toIso8601String();
-    final id = await db.insert('ACCOUNTS', {
+    final id = await _db.nextId('ACCOUNTS');
+    await _db.collection('ACCOUNTS').doc(id.toString()).set({
+      'ACCOUNT_ID': id,
       'NAME': trimmed,
       'TYPE': type.trim().isEmpty ? 'Cash' : type.trim(),
       'OPENING_BALANCE': openingBalance,
       'CREATED_AT': now,
       'UPDATED_AT': now,
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
     return id;
   }
 
@@ -153,18 +150,12 @@ class AccountRepository {
     if (!openingBalance.isFinite) {
       throw ArgumentError('Opening balance must be a valid number.');
     }
-    await db.update(
-      'ACCOUNTS',
-      {
-        'NAME': trimmed,
-        'TYPE': type.trim().isEmpty ? 'Cash' : type.trim(),
-        'OPENING_BALANCE': openingBalance,
-        'UPDATED_AT': DateTime.now().toIso8601String(),
-      },
-      where: 'ACCOUNT_ID = ?',
-      whereArgs: [id],
-    );
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('ACCOUNTS').doc(id.toString()).update({
+      'NAME': trimmed,
+      'TYPE': type.trim().isEmpty ? 'Cash' : type.trim(),
+      'OPENING_BALANCE': openingBalance,
+      'UPDATED_AT': DateTime.now().toIso8601String(),
+    });
   }
 
   Future<void> deleteAccountSafe({
@@ -175,59 +166,48 @@ class AccountRepository {
       throw ArgumentError('Target account must be different.');
     }
 
-    await db.transaction((txn) async {
-      final incRows = await txn.rawQuery(
-        'SELECT COUNT(*) AS CNT FROM INCOME WHERE ACCOUNT_ID = ?',
-        [id],
-      );
-      final expRows = await txn.rawQuery(
-        'SELECT COUNT(*) AS CNT FROM EXPENSE WHERE ACCOUNT_ID = ?',
-        [id],
-      );
-      final txCount = ((incRows.first['CNT'] as num?)?.toInt() ?? 0) +
-          ((expRows.first['CNT'] as num?)?.toInt() ?? 0);
+    final incSnap = await _db
+        .collection('INCOME')
+        .where('ACCOUNT_ID', isEqualTo: id)
+        .get();
+    final expSnap = await _db
+        .collection('EXPENSE')
+        .where('ACCOUNT_ID', isEqualTo: id)
+        .get();
 
-      if (txCount > 0 && reassignToAccountId == null) {
-        throw AccountHasTransactionsException(txCount);
+    final txCount = incSnap.docs.length + expSnap.docs.length;
+    if (txCount > 0 && reassignToAccountId == null) {
+      throw AccountHasTransactionsException(txCount);
+    }
+
+    final batch = _db.firestore.batch();
+    if (txCount > 0 && reassignToAccountId != null) {
+      for (final doc in incSnap.docs) {
+        batch.update(doc.reference, {'ACCOUNT_ID': reassignToAccountId});
       }
-
-      if (txCount > 0 && reassignToAccountId != null) {
-        await txn.update(
-          'INCOME',
-          {'ACCOUNT_ID': reassignToAccountId},
-          where: 'ACCOUNT_ID = ?',
-          whereArgs: [id],
-        );
-        await txn.update(
-          'EXPENSE',
-          {'ACCOUNT_ID': reassignToAccountId},
-          where: 'ACCOUNT_ID = ?',
-          whereArgs: [id],
-        );
+      for (final doc in expSnap.docs) {
+        batch.update(doc.reference, {'ACCOUNT_ID': reassignToAccountId});
       }
-
-      await txn.delete(
-        'ACCOUNTS',
-        where: 'ACCOUNT_ID = ?',
-        whereArgs: [id],
-      );
-    });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    }
+    batch.delete(_db.collection('ACCOUNTS').doc(id.toString()));
+    await batch.commit();
   }
 
   Future<void> assignLegacyTransactionsToAccount(int accountId) async {
-    await db.transaction((txn) async {
-      await txn.update(
-        'INCOME',
-        {'ACCOUNT_ID': accountId},
-        where: 'ACCOUNT_ID IS NULL',
-      );
-      await txn.update(
-        'EXPENSE',
-        {'ACCOUNT_ID': accountId},
-        where: 'ACCOUNT_ID IS NULL',
-      );
-    });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    final incSnap = await _db.collection('INCOME').get();
+    final expSnap = await _db.collection('EXPENSE').get();
+
+    final batch = _db.firestore.batch();
+    for (final doc in incSnap.docs) {
+      if (doc.data()['ACCOUNT_ID'] == null) {
+        batch.update(doc.reference, {'ACCOUNT_ID': accountId});
+      }
+    }
+    for (final doc in expSnap.docs) {
+      if (doc.data()['ACCOUNT_ID'] == null) {
+        batch.update(doc.reference, {'ACCOUNT_ID': accountId});
+      }
+    }
+    await batch.commit();
   }
 }

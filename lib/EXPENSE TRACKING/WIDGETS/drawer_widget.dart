@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:track_mate/AUTH/SCREENS/auth_screen.dart';
+import 'package:track_mate/AUTH/SERVICES/auth_service.dart';
 import 'package:track_mate/BACKUP/SCREENS/backup_restore_page.dart';
 import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DATABASE.dart';
@@ -299,11 +301,33 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                 }
               },
             ),
+            _DrawerActionTile(
+              icon: Icons.logout_rounded,
+              iconColor: colors.danger,
+              title: "Sign Out",
+              subtitle: AuthService.instance.currentUser?.email ??
+                  "Switch or sign out of account",
+              onTap: () async {
+                final confirm = await yes_or_no_alert(
+                  context,
+                  "Sign Out",
+                  "Are you sure you want to sign out of your account?",
+                );
+                if (confirm == true) {
+                  await AuthService.instance.signOut();
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(builder: (_) => const AuthScreen()),
+                    (_) => false,
+                  );
+                }
+              },
+            ),
             const Spacer(),
                       Padding(
                         padding: const EdgeInsets.all(20),
                         child: Text(
-                          "Track Mate • Local Encrypted Storage",
+                          "Track Mate • Firebase Cloud Sync",
                           style: TextStyle(
                             color: colors.textMuted,
                             fontSize: 11,

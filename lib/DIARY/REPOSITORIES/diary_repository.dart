@@ -1,21 +1,17 @@
 import 'dart:convert';
-import 'package:sqflite/sqflite.dart';
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/DIARY/MODELS/diary_model.dart';
 import 'package:track_mate/DIARY/SERVICES/diary_crypto_service.dart';
 
 class DiaryRepository {
   final DiaryCryptoService crypto;
+  final _db = FirebaseDatabaseService.instance;
 
   DiaryRepository(this.crypto);
 
   Future<bool> hasEntryForDate(String date) async {
-    final rows = await db.rawQuery(
-      'SELECT ENTRY_ID FROM DIARY_ENTRY WHERE DATE = ? LIMIT 1',
-      [date],
-    );
-    return rows.isNotEmpty;
+    final doc = await _db.collection('DIARY_ENTRY').doc(date).get();
+    return doc.exists;
   }
 
   Future<void> saveEntry({
@@ -32,28 +28,35 @@ class DiaryRepository {
     final encrypted = await crypto.encryptText(payloadJson);
     final nowIso = DateTime.now().toIso8601String();
 
-    await db.insert(
-      'DIARY_ENTRY',
-      {
-        'DATE': date,
-        'CIPHERTEXT': encrypted.ciphertext,
-        'NONCE': encrypted.nonce,
-        'MAC': encrypted.mac,
-        'UPDATED_AT': nowIso,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    final docRef = _db.collection('DIARY_ENTRY').doc(date);
+    final existing = await docRef.get();
+    final int entryId = existing.exists
+        ? ((existing.data()?['ENTRY_ID'] as num?)?.toInt() ??
+            await _db.nextId('DIARY_ENTRY'))
+        : await _db.nextId('DIARY_ENTRY');
+
+    await docRef.set({
+      'ENTRY_ID': entryId,
+      'DATE': date,
+      'CIPHERTEXT': encrypted.ciphertext,
+      'NONCE': encrypted.nonce,
+      'MAC': encrypted.mac,
+      'UPDATED_AT': nowIso,
+    });
     await crypto.clearDraft(date);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<List<DiaryEntryModel>> fetchAllEntries() async {
     if (!crypto.isUnlocked) {
       throw StateError('Diary must be unlocked before reading entries.');
     }
-    final rows = await db.query('DIARY_ENTRY', orderBy: 'DATE DESC');
+    final snap = await _db
+        .collection('DIARY_ENTRY')
+        .orderBy('DATE', descending: true)
+        .get();
     final List<DiaryEntryModel> entries = [];
-    for (final row in rows) {
+    for (final doc in snap.docs) {
+      final row = doc.data();
       try {
         final decrypted = await crypto.decryptPayload(
           EncryptedPayload(
@@ -81,14 +84,19 @@ class DiaryRepository {
   }
 
   Future<void> deleteEntry(String date) async {
-    await db.delete('DIARY_ENTRY', where: 'DATE = ?', whereArgs: [date]);
+    await _db.collection('DIARY_ENTRY').doc(date).delete();
     await crypto.clearDraft(date);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> resetAllDiaryData() async {
-    await db.delete('DIARY_ENTRY');
+    final snap = await _db.collection('DIARY_ENTRY').get();
+    if (snap.docs.isNotEmpty) {
+      final batch = _db.firestore.batch();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
     await crypto.resetAllCredentials();
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }

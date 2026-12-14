@@ -1,30 +1,34 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_tracker_models.dart';
 
 class WorkoutRepository {
+  final _db = FirebaseDatabaseService.instance;
+
   Future<int> addWorkout({
     required String name,
     required String description,
     required String type,
     int? targetDuration,
   }) async {
-    final id = await db.insert('WORKOUT', {
+    final id = await _db.nextId('WORKOUT');
+    await _db.collection('WORKOUT').doc(id.toString()).set({
+      'WORKOUT_ID': id,
       'NAME': name.trim(),
       'DESCRIPTION': description.trim(),
       'TYPE': type.trim(),
       'TARGET_DURATION': targetDuration,
       'CREATED_AT': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
     return id;
   }
 
   Future<List<WorkoutModel>> fetchWorkouts() async {
-    final rows = await db.query('WORKOUT', orderBy: 'WORKOUT_ID DESC');
-    return rows.map((row) => WorkoutModel.fromMap(row)).toList();
+    final snap = await _db
+        .collection('WORKOUT')
+        .orderBy('WORKOUT_ID', descending: true)
+        .get();
+    return snap.docs.map((doc) => WorkoutModel.fromMap(doc.data())).toList();
   }
 
   Future<void> updateWorkout({
@@ -34,23 +38,25 @@ class WorkoutRepository {
     required String type,
     int? targetDuration,
   }) async {
-    await db.update(
-      'WORKOUT',
-      {
-        'NAME': name.trim(),
-        'DESCRIPTION': description.trim(),
-        'TYPE': type.trim(),
-        'TARGET_DURATION': targetDuration,
-      },
-      where: 'WORKOUT_ID = ?',
-      whereArgs: [id],
-    );
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('WORKOUT').doc(id.toString()).update({
+      'NAME': name.trim(),
+      'DESCRIPTION': description.trim(),
+      'TYPE': type.trim(),
+      'TARGET_DURATION': targetDuration,
+    });
   }
 
   Future<void> deleteWorkout(int id) async {
-    await db.delete('WORKOUT', where: 'WORKOUT_ID = ?', whereArgs: [id]);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    final batch = _db.firestore.batch();
+    batch.delete(_db.collection('WORKOUT').doc(id.toString()));
+    final logs = await _db
+        .collection('WORKOUT_LOG')
+        .where('WORKOUT_ID', isEqualTo: id)
+        .get();
+    for (final doc in logs.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
   }
 
   Future<int> logWorkoutSession({
@@ -60,7 +66,9 @@ class WorkoutRepository {
     required int sessionsCount,
     String notes = '',
   }) async {
-    final id = await db.insert('WORKOUT_LOG', {
+    final id = await _db.nextId('WORKOUT_LOG');
+    await _db.collection('WORKOUT_LOG').doc(id.toString()).set({
+      'LOG_ID': id,
       'WORKOUT_ID': workoutId,
       'DATE': date,
       'COMPLETED_AT': DateTime.now().toIso8601String(),
@@ -68,7 +76,6 @@ class WorkoutRepository {
       'SESSIONS_COUNT': sessionsCount,
       'NOTES': notes.trim(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
     return id;
   }
 
@@ -78,44 +85,63 @@ class WorkoutRepository {
     required int sessionsCount,
     String notes = '',
   }) async {
-    await db.update(
-      'WORKOUT_LOG',
-      {
-        'DURATION_MINUTES': durationMinutes,
-        'SESSIONS_COUNT': sessionsCount,
-        'NOTES': notes.trim(),
-      },
-      where: 'LOG_ID = ?',
-      whereArgs: [logId],
-    );
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('WORKOUT_LOG').doc(logId.toString()).update({
+      'DURATION_MINUTES': durationMinutes,
+      'SESSIONS_COUNT': sessionsCount,
+      'NOTES': notes.trim(),
+    });
   }
 
   Future<void> deleteWorkoutLog(int logId) async {
-    await db.delete('WORKOUT_LOG', where: 'LOG_ID = ?', whereArgs: [logId]);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('WORKOUT_LOG').doc(logId.toString()).delete();
   }
 
   Future<List<WorkoutLogModel>> fetchAllLogs() async {
-    final rows = await db.rawQuery('''
-      SELECT l.*, w.NAME, w.TYPE
-      FROM WORKOUT_LOG l
-      INNER JOIN WORKOUT w ON l.WORKOUT_ID = w.WORKOUT_ID
-      ORDER BY l.DATE DESC, l.COMPLETED_AT DESC
-    ''');
-    return rows.map((row) => WorkoutLogModel.fromMap(row)).toList();
+    final results = await Future.wait([
+      _db.collection('WORKOUT_LOG').get(),
+      _db.collection('WORKOUT').get(),
+    ]);
+
+    final Map<int, Map<String, dynamic>> workoutsById = {};
+    for (final doc in results[1].docs) {
+      final d = doc.data();
+      final id = (d['WORKOUT_ID'] as num?)?.toInt();
+      if (id != null) workoutsById[id] = d;
+    }
+
+    final List<WorkoutLogModel> logs = [];
+    for (final doc in results[0].docs) {
+      final row = Map<String, dynamic>.from(doc.data());
+      final wId = (row['WORKOUT_ID'] as num?)?.toInt();
+      final w = wId != null ? workoutsById[wId] : null;
+      if (w == null) continue;
+      row['NAME'] = w['NAME'];
+      row['TYPE'] = w['TYPE'];
+      logs.add(WorkoutLogModel.fromMap(row));
+    }
+
+    logs.sort((a, b) {
+      final dateCmp = b.date.compareTo(a.date);
+      if (dateCmp != 0) return dateCmp;
+      return b.completedAt.compareTo(a.completedAt);
+    });
+    return logs;
   }
 
   // ---------------------------------------------------------------------------
-  // Simple Offline Workout Tracker (exercises, workouts, workout_details)
+  // Workout Tracker (exercises, workouts, workout_details)
   // ---------------------------------------------------------------------------
 
   Future<List<ExerciseItem>> fetchExercises() async {
-    final rows = await db.query(
-      'exercises',
-      orderBy: 'category ASC, name COLLATE NOCASE ASC',
-    );
-    return rows.map(ExerciseItem.fromMap).toList();
+    final snap = await _db.collection('exercises').get();
+    final list =
+        snap.docs.map((doc) => ExerciseItem.fromMap(doc.data())).toList();
+    list.sort((a, b) {
+      final catCmp = a.category.compareTo(b.category);
+      if (catCmp != 0) return catCmp;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
   }
 
   Future<int> addExercise({
@@ -127,13 +153,14 @@ class WorkoutRepository {
     if (trimmed.isEmpty) {
       throw ArgumentError('Exercise name cannot be empty.');
     }
-    final id = await db.insert('exercises', {
+    final id = await _db.nextId('exercises');
+    await _db.collection('exercises').doc(id.toString()).set({
+      'id': id,
       'name': trimmed,
       'category': category.trim().isEmpty ? 'Other' : category.trim(),
       'is_custom': isCustom ? 1 : 0,
       'created_at': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
     return id;
   }
 
@@ -146,118 +173,123 @@ class WorkoutRepository {
     if (trimmed.isEmpty) {
       throw ArgumentError('Exercise name cannot be empty.');
     }
-    await db.update(
-      'exercises',
-      {
-        'name': trimmed,
-        'category': category.trim().isEmpty ? 'Other' : category.trim(),
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('exercises').doc(id.toString()).update({
+      'name': trimmed,
+      'category': category.trim().isEmpty ? 'Other' : category.trim(),
+    });
   }
 
   Future<void> deleteExercise(int id) async {
-    final refs = await db.rawQuery(
-      'SELECT COUNT(*) AS C FROM workout_details WHERE exercise_id = ?',
-      [id],
-    );
-    final refCount = (refs.first['C'] as num?)?.toInt() ?? 0;
-    if (refCount > 0) {
+    final refs = await _db
+        .collection('workout_details')
+        .where('exercise_id', isEqualTo: id)
+        .get();
+    if (refs.docs.isNotEmpty) {
       throw StateError(
-        'This exercise is used in $refCount workout record(s) and cannot be deleted.',
+        'This exercise is used in ${refs.docs.length} workout record(s) and cannot be deleted.',
       );
     }
-    await db.delete('exercises', where: 'id = ?', whereArgs: [id]);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('exercises').doc(id.toString()).delete();
   }
 
-  Future<int> _getOrCreateWorkoutIdTx(
-    Transaction txn,
-    String workoutDate,
-  ) async {
-    final existing = await txn.query(
-      'workouts',
-      where: 'workout_date = ?',
-      whereArgs: [workoutDate],
-      limit: 1,
-    );
-    if (existing.isNotEmpty) {
-      return (existing.first['id'] as num).toInt();
+  Future<int> _getOrCreateWorkoutId(String workoutDate) async {
+    final existing = await _db
+        .collection('workouts')
+        .where('workout_date', isEqualTo: workoutDate)
+        .limit(1)
+        .get();
+    if (existing.docs.isNotEmpty) {
+      return (existing.docs.first.data()['id'] as num).toInt();
     }
     final nowIso = DateTime.now().toIso8601String();
-    return await txn.insert('workouts', {
+    final id = await _db.nextId('workouts');
+    await _db.collection('workouts').doc(id.toString()).set({
+      'id': id,
       'workout_date': workoutDate,
       'notes': '',
       'status': DailyWorkoutStatus.unfinished.dbValue,
       'created_at': nowIso,
       'updated_at': nowIso,
     });
+    return id;
   }
 
-  Future<void> _recomputeWorkoutStatusTx(
-    Transaction txn,
-    int workoutId,
-  ) async {
-    final rows = await txn.query(
-      'workout_details',
-      columns: ['is_completed', 'is_skipped'],
-      where: 'workout_id = ?',
-      whereArgs: [workoutId],
-    );
+  Future<void> _recomputeWorkoutStatus(int workoutId) async {
+    final snap = await _db
+        .collection('workout_details')
+        .where('workout_id', isEqualTo: workoutId)
+        .get();
+
     String nextStatus = DailyWorkoutStatus.unfinished.dbValue;
-    if (rows.isNotEmpty) {
+    if (snap.docs.isNotEmpty) {
       int completed = 0;
       int skipped = 0;
-      for (final r in rows) {
+      for (final doc in snap.docs) {
+        final r = doc.data();
         if (((r['is_completed'] as num?)?.toInt() ?? 0) == 1) completed++;
         if (((r['is_skipped'] as num?)?.toInt() ?? 0) == 1) skipped++;
       }
-      if (completed > 0 && (completed + skipped) == rows.length) {
+      if (completed > 0 && (completed + skipped) == snap.docs.length) {
         nextStatus = DailyWorkoutStatus.completed.dbValue;
       } else if (completed > 0 || skipped > 0) {
         nextStatus = DailyWorkoutStatus.partial.dbValue;
       }
     }
-    await txn.update(
-      'workouts',
-      {
-        'status': nextStatus,
-        'updated_at': DateTime.now().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [workoutId],
-    );
+    await _db.collection('workouts').doc(workoutId.toString()).update({
+      'status': nextStatus,
+      'updated_at': DateTime.now().toIso8601String(),
+    });
   }
 
   Future<List<DailyWorkout>> fetchAllDailyWorkouts() async {
-    final workoutRows = await db.query(
-      'workouts',
-      orderBy: 'workout_date DESC, id DESC',
-    );
-    if (workoutRows.isEmpty) return [];
+    final results = await Future.wait([
+      _db.collection('workouts').get(),
+      _db.collection('workout_details').get(),
+      _db.collection('exercises').get(),
+    ]);
 
-    final detailRows = await db.rawQuery('''
-      SELECT d.*, e.name AS exercise_name, e.category AS exercise_category
-      FROM workout_details d
-      INNER JOIN exercises e ON d.exercise_id = e.id
-      ORDER BY d.id ASC
-    ''');
+    final workoutDocs = results[0].docs;
+    if (workoutDocs.isEmpty) return [];
+
+    final Map<int, Map<String, dynamic>> exerciseMap = {};
+    for (final doc in results[2].docs) {
+      final d = doc.data();
+      final id = (d['id'] as num?)?.toInt();
+      if (id != null) exerciseMap[id] = d;
+    }
 
     final Map<int, List<WorkoutDetailItem>> detailsByWorkout = {};
-    for (final row in detailRows) {
+    final detailRows = results[1].docs.map((d) => d.data()).toList()
+      ..sort((a, b) =>
+          ((a['id'] as num?)?.toInt() ?? 0)
+              .compareTo((b['id'] as num?)?.toInt() ?? 0));
+
+    for (final raw in detailRows) {
+      final row = Map<String, dynamic>.from(raw);
+      final exId = (row['exercise_id'] as num?)?.toInt();
+      final ex = exId != null ? exerciseMap[exId] : null;
+      if (ex == null) continue;
+      row['exercise_name'] = ex['name'];
+      row['exercise_category'] = ex['category'];
       final item = WorkoutDetailItem.fromMap(row);
       detailsByWorkout.putIfAbsent(item.workoutId, () => []).add(item);
     }
 
-    return workoutRows.map((row) {
+    final workouts = workoutDocs.map((doc) {
+      final row = doc.data();
       final id = (row['id'] as num).toInt();
       return DailyWorkout.fromMap(
         row,
         details: detailsByWorkout[id] ?? const [],
       );
     }).toList();
+
+    workouts.sort((a, b) {
+      final dateCmp = b.workoutDate.compareTo(a.workoutDate);
+      if (dateCmp != 0) return dateCmp;
+      return b.id.compareTo(a.id);
+    });
+    return workouts;
   }
 
   Future<void> addExerciseToDate({
@@ -272,54 +304,50 @@ class WorkoutRepository {
     int reps = 10,
     double weight = 0.0,
   }) async {
-    await db.transaction((txn) async {
-      int resolvedExerciseId;
-      if (exerciseId != null) {
-        resolvedExerciseId = exerciseId;
-      } else {
-        final trimmed = (exerciseName ?? '').trim();
-        if (trimmed.isEmpty) {
-          throw ArgumentError('Exercise name cannot be empty.');
-        }
-        final existing = await txn.query(
-          'exercises',
-          where: 'LOWER(name) = ?',
-          whereArgs: [trimmed.toLowerCase()],
-          limit: 1,
-        );
-        if (existing.isNotEmpty) {
-          resolvedExerciseId = (existing.first['id'] as num).toInt();
-        } else {
-          resolvedExerciseId = await txn.insert('exercises', {
-            'name': trimmed,
-            'category': exerciseCategory,
-            'is_custom': isCustomExercise ? 1 : 0,
-            'created_at': DateTime.now().toIso8601String(),
-          });
-        }
+    int resolvedExerciseId;
+    if (exerciseId != null) {
+      resolvedExerciseId = exerciseId;
+    } else {
+      final trimmed = (exerciseName ?? '').trim();
+      if (trimmed.isEmpty) {
+        throw ArgumentError('Exercise name cannot be empty.');
       }
+      final allEx = await _db.collection('exercises').get();
+      final match = allEx.docs.where((d) =>
+          (d.data()['name'] ?? '').toString().toLowerCase() ==
+          trimmed.toLowerCase());
+      if (match.isNotEmpty) {
+        resolvedExerciseId = (match.first.data()['id'] as num).toInt();
+      } else {
+        resolvedExerciseId = await addExercise(
+          name: trimmed,
+          category: exerciseCategory,
+          isCustom: isCustomExercise,
+        );
+      }
+    }
 
-      final workoutId = await _getOrCreateWorkoutIdTx(txn, workoutDate);
-      final safeTarget = measurementType == ExerciseMeasurementType.setsReps
-          ? (sets < 1 ? 1 : sets).toDouble()
-          : (targetValue <= 0 ? 1.0 : targetValue);
+    final workoutId = await _getOrCreateWorkoutId(workoutDate);
+    final safeTarget = measurementType == ExerciseMeasurementType.setsReps
+        ? (sets < 1 ? 1 : sets).toDouble()
+        : (targetValue <= 0 ? 1.0 : targetValue);
 
-      await txn.insert('workout_details', {
-        'workout_id': workoutId,
-        'exercise_id': resolvedExerciseId,
-        'sets': sets < 1 ? 1 : sets,
-        'reps': reps < 1 ? 1 : reps,
-        'weight': weight < 0 ? 0.0 : weight,
-        'measurement_type': measurementType.dbValue,
-        'target_value': safeTarget,
-        'completed_value': 0.0,
-        'is_completed': 0,
-        'is_skipped': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
-      await _recomputeWorkoutStatusTx(txn, workoutId);
+    final detailId = await _db.nextId('workout_details');
+    await _db.collection('workout_details').doc(detailId.toString()).set({
+      'id': detailId,
+      'workout_id': workoutId,
+      'exercise_id': resolvedExerciseId,
+      'sets': sets < 1 ? 1 : sets,
+      'reps': reps < 1 ? 1 : reps,
+      'weight': weight < 0 ? 0.0 : weight,
+      'measurement_type': measurementType.dbValue,
+      'target_value': safeTarget,
+      'completed_value': 0.0,
+      'is_completed': 0,
+      'is_skipped': 0,
+      'created_at': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _recomputeWorkoutStatus(workoutId);
   }
 
   Future<void> updateWorkoutDetail({
@@ -341,135 +369,125 @@ class WorkoutRepository {
     final effectiveCompleted =
         !isSkipped && (isCompleted || safeCompleted >= safeTarget);
 
-    await db.transaction((txn) async {
-      await txn.update(
-        'workout_details',
-        {
-          'sets': sets < 1 ? 1 : sets,
-          'reps': reps < 1 ? 1 : reps,
-          'weight': weight < 0 ? 0.0 : weight,
-          'measurement_type': measurementType.dbValue,
-          'target_value': safeTarget,
-          'completed_value':
-              effectiveCompleted && safeCompleted < safeTarget
-                  ? safeTarget
-                  : safeCompleted,
-          'is_completed': effectiveCompleted ? 1 : 0,
-          'is_skipped': isSkipped ? 1 : 0,
-        },
-        where: 'id = ?',
-        whereArgs: [detailId],
-      );
-      await _recomputeWorkoutStatusTx(txn, workoutId);
+    await _db.collection('workout_details').doc(detailId.toString()).update({
+      'sets': sets < 1 ? 1 : sets,
+      'reps': reps < 1 ? 1 : reps,
+      'weight': weight < 0 ? 0.0 : weight,
+      'measurement_type': measurementType.dbValue,
+      'target_value': safeTarget,
+      'completed_value':
+          effectiveCompleted && safeCompleted < safeTarget
+              ? safeTarget
+              : safeCompleted,
+      'is_completed': effectiveCompleted ? 1 : 0,
+      'is_skipped': isSkipped ? 1 : 0,
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _recomputeWorkoutStatus(workoutId);
   }
 
   Future<void> deleteWorkoutDetail({
     required int detailId,
     required int workoutId,
   }) async {
-    await db.transaction((txn) async {
-      await txn.delete(
-        'workout_details',
-        where: 'id = ?',
-        whereArgs: [detailId],
-      );
-      await _recomputeWorkoutStatusTx(txn, workoutId);
-    });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await _db.collection('workout_details').doc(detailId.toString()).delete();
+    await _recomputeWorkoutStatus(workoutId);
   }
 
   Future<void> updateDailyWorkoutNotes({
     required String workoutDate,
     required String notes,
   }) async {
-    await db.transaction((txn) async {
-      final workoutId = await _getOrCreateWorkoutIdTx(txn, workoutDate);
-      await txn.update(
-        'workouts',
-        {
-          'notes': notes.trim(),
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        where: 'id = ?',
-        whereArgs: [workoutId],
-      );
+    final workoutId = await _getOrCreateWorkoutId(workoutDate);
+    await _db.collection('workouts').doc(workoutId.toString()).update({
+      'notes': notes.trim(),
+      'updated_at': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> markDailyWorkoutCompleted(int workoutId) async {
-    await db.transaction((txn) async {
-      await txn.rawUpdate(
-        'UPDATE workout_details SET is_completed = 1, completed_value = target_value WHERE workout_id = ? AND is_skipped = 0',
-        [workoutId],
-      );
-      await txn.update(
-        'workouts',
-        {
-          'status': DailyWorkoutStatus.completed.dbValue,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
-        where: 'id = ?',
-        whereArgs: [workoutId],
-      );
+    final details = await _db
+        .collection('workout_details')
+        .where('workout_id', isEqualTo: workoutId)
+        .get();
+    final batch = _db.firestore.batch();
+    for (final doc in details.docs) {
+      final d = doc.data();
+      if (((d['is_skipped'] as num?)?.toInt() ?? 0) == 0) {
+        batch.update(doc.reference, {
+          'is_completed': 1,
+          'completed_value': d['target_value'] ?? 1.0,
+        });
+      }
+    }
+    batch.update(_db.collection('workouts').doc(workoutId.toString()), {
+      'status': DailyWorkoutStatus.completed.dbValue,
+      'updated_at': DateTime.now().toIso8601String(),
     });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    await batch.commit();
   }
 
   Future<int> copyWorkoutFromDate({
     required String sourceDate,
     required String targetDate,
   }) async {
-    int copiedCount = 0;
-    await db.transaction((txn) async {
-      final sourceRows = await txn.query(
-        'workouts',
-        where: 'workout_date = ?',
-        whereArgs: [sourceDate],
-        limit: 1,
-      );
-      if (sourceRows.isEmpty) {
-        throw StateError('No workout found for $sourceDate.');
-      }
-      final sourceId = (sourceRows.first['id'] as num).toInt();
-      final sourceDetails = await txn.query(
-        'workout_details',
-        where: 'workout_id = ?',
-        whereArgs: [sourceId],
-        orderBy: 'id ASC',
-      );
-      if (sourceDetails.isEmpty) {
-        throw StateError('The selected workout has no exercises to copy.');
-      }
+    final sourceSnap = await _db
+        .collection('workouts')
+        .where('workout_date', isEqualTo: sourceDate)
+        .limit(1)
+        .get();
+    if (sourceSnap.docs.isEmpty) {
+      throw StateError('No workout found for $sourceDate.');
+    }
+    final sourceId = (sourceSnap.docs.first.data()['id'] as num).toInt();
+    final detailsSnap = await _db
+        .collection('workout_details')
+        .where('workout_id', isEqualTo: sourceId)
+        .get();
+    if (detailsSnap.docs.isEmpty) {
+      throw StateError('The selected workout has no exercises to copy.');
+    }
 
-      final targetId = await _getOrCreateWorkoutIdTx(txn, targetDate);
-      final nowIso = DateTime.now().toIso8601String();
-      for (final d in sourceDetails) {
-        await txn.insert('workout_details', {
-          'workout_id': targetId,
-          'exercise_id': d['exercise_id'],
-          'sets': d['sets'],
-          'reps': d['reps'],
-          'weight': d['weight'],
-          'measurement_type': d['measurement_type'] ?? 'sets_reps',
-          'target_value': d['target_value'] ?? d['sets'] ?? 3,
-          'completed_value': 0.0,
-          'is_completed': 0,
-          'is_skipped': 0,
-          'created_at': nowIso,
-        });
-        copiedCount++;
-      }
-      await _recomputeWorkoutStatusTx(txn, targetId);
-    });
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    final sortedDetails = detailsSnap.docs.map((d) => d.data()).toList()
+      ..sort((a, b) =>
+          ((a['id'] as num?)?.toInt() ?? 0)
+              .compareTo((b['id'] as num?)?.toInt() ?? 0));
+
+    final targetId = await _getOrCreateWorkoutId(targetDate);
+    final nowIso = DateTime.now().toIso8601String();
+    int copiedCount = 0;
+
+    for (final d in sortedDetails) {
+      final newDetailId = await _db.nextId('workout_details');
+      await _db.collection('workout_details').doc(newDetailId.toString()).set({
+        'id': newDetailId,
+        'workout_id': targetId,
+        'exercise_id': d['exercise_id'],
+        'sets': d['sets'],
+        'reps': d['reps'],
+        'weight': d['weight'],
+        'measurement_type': d['measurement_type'] ?? 'sets_reps',
+        'target_value': d['target_value'] ?? d['sets'] ?? 3,
+        'completed_value': 0.0,
+        'is_completed': 0,
+        'is_skipped': 0,
+        'created_at': nowIso,
+      });
+      copiedCount++;
+    }
+    await _recomputeWorkoutStatus(targetId);
     return copiedCount;
   }
 
   Future<void> deleteDailyWorkout(int workoutId) async {
-    await db.delete('workouts', where: 'id = ?', whereArgs: [workoutId]);
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    final batch = _db.firestore.batch();
+    batch.delete(_db.collection('workouts').doc(workoutId.toString()));
+    final details = await _db
+        .collection('workout_details')
+        .where('workout_id', isEqualTo: workoutId)
+        .get();
+    for (final doc in details.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
   }
 }

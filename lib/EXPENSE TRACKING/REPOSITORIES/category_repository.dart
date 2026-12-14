@@ -1,41 +1,53 @@
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/category_model.dart';
 
 class CategoryRepository {
-  addCategory(categoryName) async {
-    final resp = await db.rawInsert(
-        'INSERT INTO CATEGORY (CATEG_NAME) VALUES (?)', [categoryName]);
-    print("Response After Inserting Category : $resp");
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+  final _db = FirebaseDatabaseService.instance;
+
+  Future<void> addCategory(dynamic categoryName) async {
+    final id = await _db.nextId('CATEGORY');
+    await _db.collection('CATEGORY').doc(id.toString()).set({
+      'CATEG_ID': id,
+      'CATEG_NAME': categoryName.toString(),
+    });
   }
 
-  fetchCategory() async {
-    final List<CategoryModel> category = [];
-    final resp = await db.rawQuery('SELECT * FROM CATEGORY');
-    print("Response After Fetching Category : $resp");
+  Future<List<CategoryModel>> fetchCategory() async {
+    final snap = await _db.collection('CATEGORY').orderBy('CATEG_ID').get();
+    return snap.docs.map((doc) => CategoryModel.fromMap(doc.data())).toList();
+  }
 
-    for (var element in resp) {
-      category.add(CategoryModel.fromMap(element));
+  Future<void> deleteCategory(dynamic categoryId) async {
+    final id = int.tryParse(categoryId.toString());
+    if (id == null) return;
+
+    final batch = _db.firestore.batch();
+    batch.delete(_db.collection('CATEGORY').doc(id.toString()));
+
+    final expenses = await _db
+        .collection('EXPENSE')
+        .where('CATEG_ID', isEqualTo: id)
+        .get();
+    for (final doc in expenses.docs) {
+      batch.delete(doc.reference);
     }
-    return category;
+
+    final budgets = await _db
+        .collection('BUDGET')
+        .where('CATEG_ID', isEqualTo: id)
+        .get();
+    for (final doc in budgets.docs) {
+      batch.delete(doc.reference);
+    }
+
+    await batch.commit();
   }
 
-  deleteCategory(categoryId) async {
-    final resp = await db.rawDelete(
-      'DELETE FROM CATEGORY WHERE CATEG_ID = ?',
-      [categoryId],
-    );
-    print("Response After Deleting Category: $resp");
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
-  }
-
-  updateCategory(categoryId,categoryName) async {
-    final resp = await db.rawUpdate(
-      'UPDATE CATEGORY  SET CATEG_NAME = ? WHERE CATEG_ID = ?',
-      [categoryName, categoryId],
-    );
-    print("Response After Updating Category: $resp");
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+  Future<void> updateCategory(dynamic categoryId, dynamic categoryName) async {
+    final id = int.tryParse(categoryId.toString());
+    if (id == null) return;
+    await _db.collection('CATEGORY').doc(id.toString()).update({
+      'CATEG_NAME': categoryName.toString(),
+    });
   }
 }
