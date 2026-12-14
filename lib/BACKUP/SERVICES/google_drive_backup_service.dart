@@ -44,6 +44,12 @@ class GoogleDriveBackupService {
       GoogleDriveBackupService._();
 
   static const String _backupFolderName = 'Track Mate Backups';
+  static const String latestDriveBackupFileName = 'track_mate_latest.tmbk';
+
+  final ValueNotifier<String?> lastErrorNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> isSyncingNotifier = ValueNotifier<bool>(false);
+  bool _autoRunning = false;
+  bool _autoPending = false;
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: <String>[drive.DriveApi.driveFileScope],
@@ -159,6 +165,137 @@ class GoogleDriveBackupService {
     } catch (e, st) {
       debugPrint('GoogleDriveBackupService.uploadBackupToDrive error: $e\n$st');
       rethrow;
+    }
+  }
+
+  Future<void> setAutoBackupEnabled(bool enabled) async {
+    if (enabled) {
+      await signIn();
+    }
+    final prefs = await BackupPreferencesService.instance.load();
+    await BackupPreferencesService.instance.save(
+      prefs.copyWith(autoDriveBackupEnabled: enabled),
+    );
+    if (enabled) {
+      await runAutoBackupIfNeeded(force: true);
+    } else {
+      lastErrorNotifier.value = null;
+    }
+  }
+
+  Future<String?> _findLatestAutoFileId(
+    drive.DriveApi api,
+    String folderId,
+  ) async {
+    final found = await api.files.list(
+      q: "name = '$latestDriveBackupFileName' and '$folderId' in parents and trashed = false",
+      spaces: 'drive',
+      $fields: 'files(id)',
+      pageSize: 1,
+    );
+    final files = found.files;
+    if (files != null && files.isNotEmpty) {
+      return files.first.id;
+    }
+    return null;
+  }
+
+  /// Automatically uploads/updates `track_mate_latest.tmbk` on Google Drive
+  /// when Auto-Backup to Google Drive is enabled and the user is signed in.
+  Future<bool> runAutoBackupIfNeeded({bool force = false}) async {
+    if (_autoRunning) {
+      _autoPending = true;
+      return false;
+    }
+
+    _autoRunning = true;
+    isSyncingNotifier.value = true;
+    try {
+      final prefs = await BackupPreferencesService.instance.load();
+      if (!prefs.autoDriveBackupEnabled) {
+        return false;
+      }
+
+      final account = _googleSignIn.currentUser ?? await restorePreviousSignIn();
+      if (account == null) {
+        return false;
+      }
+
+      final bundle =
+          await DatabaseBackupManager.instance.createPortableBackupBundle();
+      if (!force &&
+          prefs.lastDriveBackupChecksum != null &&
+          prefs.lastDriveBackupChecksum == bundle.dbSha256) {
+        return true;
+      }
+
+      final headers = await account.authHeaders;
+      final api = drive.DriveApi(GoogleAuthClient(headers));
+      final folderId = await _getOrCreateBackupFolderId(api);
+
+      String? existingId = prefs.driveLatestFileId;
+      existingId ??= await _findLatestAutoFileId(api, folderId);
+
+      final media = drive.Media(
+        Stream<List<int>>.value(bundle.bytes),
+        bundle.bytes.length,
+      );
+
+      drive.File savedFile;
+      if (existingId != null && existingId.isNotEmpty) {
+        try {
+          savedFile = await api.files.update(
+            drive.File()..name = latestDriveBackupFileName,
+            existingId,
+            uploadMedia: media,
+            $fields: 'id, name',
+          );
+        } catch (_) {
+          // If the old file was deleted from Drive, create a fresh one.
+          final freshMedia = drive.Media(
+            Stream<List<int>>.value(bundle.bytes),
+            bundle.bytes.length,
+          );
+          savedFile = await api.files.create(
+            drive.File()
+              ..name = latestDriveBackupFileName
+              ..parents = <String>[folderId],
+            uploadMedia: freshMedia,
+            $fields: 'id, name',
+          );
+        }
+      } else {
+        savedFile = await api.files.create(
+          drive.File()
+            ..name = latestDriveBackupFileName
+            ..parents = <String>[folderId],
+          uploadMedia: media,
+          $fields: 'id, name',
+        );
+      }
+
+      final refreshedPrefs = await BackupPreferencesService.instance.load();
+      await BackupPreferencesService.instance.save(
+        refreshedPrefs.copyWith(
+          lastDriveBackupChecksum: bundle.dbSha256,
+          driveLatestFileId: savedFile.id ?? existingId,
+          lastBackupAt: DateTime.now().toIso8601String(),
+          lastBackupSource: 'Google Drive (Auto)',
+        ),
+      );
+      lastErrorNotifier.value = null;
+      return true;
+    } catch (e, st) {
+      debugPrint('GoogleDriveBackupService.runAutoBackupIfNeeded error: $e\n$st');
+      lastErrorNotifier.value = e.toString();
+      return false;
+    } finally {
+      _autoRunning = false;
+      isSyncingNotifier.value = false;
+      if (_autoPending) {
+        _autoPending = false;
+        unawaited(runAutoBackupIfNeeded());
+      }
     }
   }
 

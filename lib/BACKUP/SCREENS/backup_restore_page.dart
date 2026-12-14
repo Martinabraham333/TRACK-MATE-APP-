@@ -182,6 +182,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
   Future<void> _signOutGoogleDrive() async {
     await _runBusy('Signing out of Google Drive...', () async {
+      await GoogleDriveBackupService.instance.setAutoBackupEnabled(false);
       await GoogleDriveBackupService.instance.signOut();
       if (!mounted) return;
       setState(() => _driveEmail = null);
@@ -189,6 +190,30 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         const SnackBar(content: Text('Disconnected from Google Drive')),
       );
     });
+  }
+
+  Future<void> _toggleAutoDriveBackup(bool value) async {
+    await _runBusy(
+      value
+          ? 'Enabling Google Drive auto-backup...'
+          : 'Disabling Google Drive auto-backup...',
+      () async {
+        await GoogleDriveBackupService.instance.setAutoBackupEnabled(value);
+        if (!mounted) return;
+        setState(() {
+          _driveEmail = GoogleDriveBackupService.instance.currentUserEmail;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              value
+                  ? 'Google Drive auto-backup enabled'
+                  : 'Google Drive auto-backup disabled',
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _backupToGoogleDrive() async {
@@ -672,7 +697,33 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
+                              Material(
+                                type: MaterialType.transparency,
+                                child: SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: _prefs.autoDriveBackupEnabled,
+                                  activeTrackColor: colors.accent,
+                                  title: Text(
+                                    'Auto-Backup to Google Drive',
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Automatically update ${GoogleDriveBackupService.latestDriveBackupFileName} on Drive after changes',
+                                    style: TextStyle(
+                                      color: colors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  onChanged:
+                                      _busy ? null : _toggleAutoDriveBackup,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
                               CustomButton(
                                 title: 'Back Up to Google Drive',
                                 width: double.infinity,

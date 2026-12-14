@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:track_mate/BACKUP/MODELS/backup_models.dart';
 import 'package:track_mate/BACKUP/SERVICES/backup_preferences_service.dart';
 import 'package:track_mate/BACKUP/SERVICES/database_backup_manager.dart';
+import 'package:track_mate/BACKUP/SERVICES/google_drive_backup_service.dart';
 
 class LocalAutoBackupService {
   LocalAutoBackupService._();
@@ -43,6 +44,7 @@ class LocalAutoBackupService {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounceDuration, () {
       unawaited(runBackupIfNeeded());
+      unawaited(GoogleDriveBackupService.instance.runAutoBackupIfNeeded());
     });
   }
 
@@ -112,6 +114,7 @@ class LocalAutoBackupService {
     if (_debounceTimer?.isActive ?? false) {
       _debounceTimer?.cancel();
       await runBackupIfNeeded();
+      await GoogleDriveBackupService.instance.runAutoBackupIfNeeded();
     }
   }
 

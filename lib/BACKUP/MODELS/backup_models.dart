@@ -66,6 +66,9 @@ class BackupPreferences {
   final String? localBackupFolderUri;
   final String? localBackupFolderLabel;
   final String? lastLocalBackupChecksum;
+  final bool autoDriveBackupEnabled;
+  final String? lastDriveBackupChecksum;
+  final String? driveLatestFileId;
   final String? lastBackupAt;
   final String? lastBackupSource;
   final bool restorePromptHandled;
@@ -75,6 +78,9 @@ class BackupPreferences {
     this.localBackupFolderUri,
     this.localBackupFolderLabel,
     this.lastLocalBackupChecksum,
+    this.autoDriveBackupEnabled = false,
+    this.lastDriveBackupChecksum,
+    this.driveLatestFileId,
     this.lastBackupAt,
     this.lastBackupSource,
     this.restorePromptHandled = false,
@@ -86,6 +92,9 @@ class BackupPreferences {
     String? localBackupFolderLabel,
     bool clearLocalBackupFolder = false,
     String? lastLocalBackupChecksum,
+    bool? autoDriveBackupEnabled,
+    String? lastDriveBackupChecksum,
+    String? driveLatestFileId,
     String? lastBackupAt,
     String? lastBackupSource,
     bool? restorePromptHandled,
@@ -101,6 +110,11 @@ class BackupPreferences {
           : (localBackupFolderLabel ?? this.localBackupFolderLabel),
       lastLocalBackupChecksum:
           lastLocalBackupChecksum ?? this.lastLocalBackupChecksum,
+      autoDriveBackupEnabled:
+          autoDriveBackupEnabled ?? this.autoDriveBackupEnabled,
+      lastDriveBackupChecksum:
+          lastDriveBackupChecksum ?? this.lastDriveBackupChecksum,
+      driveLatestFileId: driveLatestFileId ?? this.driveLatestFileId,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
       lastBackupSource: lastBackupSource ?? this.lastBackupSource,
       restorePromptHandled:
