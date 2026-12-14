@@ -58,14 +58,61 @@ void main() {
       expect(todayIds.toSet().intersection(tomorrowIds.toSet()), isEmpty);
     });
 
+    test('schedules 4 modules in separate 1-hour slots with personalized messages',
+        () {
+      final now = DateTime(2026, 12, 1, 8, 0);
+      const prefs = NotificationPreferences();
+      const noneDone = NotificationCompletionStatus(
+        expenseCompleted: false,
+        workoutCompleted: false,
+        diaryCompleted: false,
+        notesCompleted: false,
+      );
+
+      final plan = NotificationPlanner.buildSchedulePlan(
+        now: now,
+        prefs: prefs,
+        completion: noneDone,
+        nickname: 'Martin',
+      );
+
+      final todayItems = plan
+          .where((p) =>
+              p.scheduledLocal.year == 2026 &&
+              p.scheduledLocal.month == 12 &&
+              p.scheduledLocal.day == 1)
+          .toList();
+      expect(todayItems.length, 4);
+      expect(todayItems.map((e) => e.scheduledLocal.hour).toList(),
+          [9, 10, 11, 12]);
+      expect(todayItems.map((e) => e.scheduledLocal).toSet().length, 4);
+
+      expect(
+        todayItems[0].body,
+        "Good morning, Martin! Have you recorded today's expenses?",
+      );
+      expect(
+        todayItems[1].body,
+        'Good morning, Martin! Ready to complete your daily workout?',
+      );
+      expect(
+        todayItems[2].body,
+        'Good morning, Martin! Take a moment to write about your day.',
+      );
+      expect(
+        todayItems[3].body,
+        'Good afternoon, Martin! Anything important to note today?',
+      );
+    });
+
     test('skips past slots on reopen and skips completed modules only for today',
         () {
-      final now = DateTime(2026, 12, 1, 13, 30); // 1:30 PM -> 3, 6, 9 PM left
+      final now = DateTime(2026, 12, 1, 10, 30); // 10:30 AM -> 11 AM & 12 PM left
       const prefs = NotificationPreferences();
       const completion = NotificationCompletionStatus(
         expenseCompleted: true,
         workoutCompleted: false,
-        diaryCompleted: true,
+        diaryCompleted: false,
         notesCompleted: false,
       );
 
@@ -73,32 +120,33 @@ void main() {
         now: now,
         prefs: prefs,
         completion: completion,
+        nickname: 'Martin',
       );
 
-      // Today: only workout (3 slots) + notes (3 slots) = 6
+      // Today: only diary (11 AM) + notes (12 PM) = 2
       final todayItems = plan.where(
         (p) =>
             p.scheduledLocal.year == 2026 &&
             p.scheduledLocal.month == 12 &&
             p.scheduledLocal.day == 1,
       );
-      expect(todayItems.length, 6);
+      expect(todayItems.length, 2);
       expect(
         todayItems.every((p) =>
-            p.module == NotificationModule.workout ||
+            p.module == NotificationModule.diary ||
             p.module == NotificationModule.notes),
         isTrue,
       );
       expect(todayItems.every((p) => p.scheduledLocal.isAfter(now)), isTrue);
 
-      // Tomorrow: all 4 modules * 5 slots = 20
+      // Tomorrow: all 4 modules * 1 hourly slot = 4
       final tomorrowItems = plan.where(
         (p) =>
             p.scheduledLocal.year == 2026 &&
             p.scheduledLocal.month == 12 &&
             p.scheduledLocal.day == 2,
       );
-      expect(tomorrowItems.length, 20);
+      expect(tomorrowItems.length, 4);
     });
 
     test('skips entire day when all 4 modules are completed and respects master switch',
@@ -122,7 +170,7 @@ void main() {
       );
       expect(
         planAllDone.where((p) => p.scheduledLocal.day == 2).length,
-        20,
+        4,
       );
 
       final planMasterOff = NotificationPlanner.buildSchedulePlan(
@@ -291,11 +339,10 @@ void main() {
       expect(find.text('Personal Reminder Sound'), findsOneWidget);
       expect(find.text('Reminder Bell (Default)'), findsOneWidget);
       expect(find.text('Soft Chime'), findsOneWidget);
-      expect(find.text('Morning • 9:00 AM'), findsOneWidget);
-      expect(find.text('Noon • 12:00 PM'), findsOneWidget);
-      expect(find.text('Afternoon • 3:00 PM'), findsOneWidget);
-      expect(find.text('Evening • 6:00 PM'), findsOneWidget);
-      expect(find.text('Night • 9:00 PM'), findsOneWidget);
+      expect(find.text('Expense Tracker • 9:00 AM'), findsOneWidget);
+      expect(find.text('Workout Tracker • 10:00 AM'), findsOneWidget);
+      expect(find.text('Personal Diary • 11:00 AM'), findsOneWidget);
+      expect(find.text('Quick Notes • 12:00 PM'), findsOneWidget);
       expect(find.text('Test Expense'), findsOneWidget);
       expect(find.text('Test Workout'), findsOneWidget);
       expect(find.text('Test Diary'), findsOneWidget);

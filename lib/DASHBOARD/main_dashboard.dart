@@ -672,7 +672,7 @@ class _MainDashboardState extends State<MainDashboard>
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                "Reminders",
+                                "Calendar & Reminders",
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

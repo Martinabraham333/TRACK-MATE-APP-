@@ -420,7 +420,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                           ),
                         ),
                         Text(
-                          "5 checks in local time",
+                          "4 hourly slots in local time",
                           style: TextStyle(
                             color: colors.textSecondary,
                             fontSize: 12,
@@ -561,7 +561,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                           _TroubleshootRow(
                             title: "Alarms & Reminders (Android 12+)",
                             body:
-                                "Enable 'Alarms & reminders' in App Info so 9 AM, 12 PM, 3 PM, 6 PM, and 9 PM alerts fire on time instead of being batched by Doze mode.",
+                                "Enable 'Alarms & reminders' in App Info so 9 AM – 12 PM hourly alerts fire on time instead of being batched by Doze mode.",
                           ),
                           const SizedBox(height: 10),
                           _TroubleshootRow(
