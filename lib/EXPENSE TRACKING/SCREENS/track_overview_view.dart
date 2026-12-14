@@ -14,6 +14,7 @@ import 'package:track_mate/EXPENSE%20TRACKING/MODELS/income_model.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/accounts_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/weekly_expense_card.dart';
 
 enum _GraphGranularity { daily, weekly, monthly }
 
@@ -265,6 +266,14 @@ class _TrackOverviewViewState extends State<TrackOverviewView> {
                       colors: colors,
                       expenses: effectiveExpenses,
                       expenseColor: expenseColor,
+                    ),
+                    const SizedBox(height: 12),
+                    WeeklyExpenseSummaryCard(
+                      viewMonth: widget.viewMonth,
+                      expenses: effectiveExpenses,
+                      accentColor: expenseColor,
+                      onPreviousMonth: () => widget.onChangeMonth(-1),
+                      onNextMonth: () => widget.onChangeMonth(1),
                     ),
                     const SizedBox(height: 12),
                     Row(

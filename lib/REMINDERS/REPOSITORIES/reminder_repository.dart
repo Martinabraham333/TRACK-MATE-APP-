@@ -1,5 +1,7 @@
 import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
+import 'package:track_mate/RECYCLE_BIN/MODELS/recycle_bin_model.dart';
+import 'package:track_mate/RECYCLE_BIN/REPOSITORIES/recycle_bin_repository.dart';
 import 'package:track_mate/REMINDERS/MODELS/reminder_model.dart';
 
 class ReminderRepository {
@@ -83,7 +85,27 @@ class ReminderRepository {
   }
 
   Future<void> deleteReminder(int id) async {
-    await db.delete('REMINDER', where: 'REMINDER_ID = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'REMINDER',
+        where: 'REMINDER_ID = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final row = rows.first;
+        final scheduled = (row['SCHEDULED_AT'] ?? '').toString();
+        await RecycleBinRepository.archiveRecord(
+          executor: txn,
+          type: RecycleBinItemType.reminder,
+          originalId: id,
+          title: (row['TITLE'] ?? 'Reminder').toString(),
+          subtitle: scheduled.isNotEmpty ? 'Scheduled: $scheduled' : 'Reminder',
+          payload: Map<String, dynamic>.from(row),
+        );
+      }
+      await txn.delete('REMINDER', where: 'REMINDER_ID = ?', whereArgs: [id]);
+    });
     LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }

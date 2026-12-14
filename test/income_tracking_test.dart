@@ -12,9 +12,11 @@ import 'package:track_mate/EXPENSE%20TRACKING/MODELS/income_model.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/account_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/income_repository.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/home_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/income_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/track_money_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/weekly_expense_card.dart';
 
 class _InMemoryIncomeRepository extends IncomeRepository {
   final List<IncomeModel> _store = [];
@@ -558,6 +560,7 @@ void main() {
         expect(find.text('Financial Snapshot'), findsOneWidget);
         expect(find.text('Monthly Income vs Expense'), findsOneWidget);
         expect(find.text('Spending Trends & Graphs'), findsOneWidget);
+        expect(find.text('Weekly Expense Total'), findsOneWidget);
         expect(find.text('Category Breakdowns'), findsOneWidget);
         expect(find.text('Account-wise Balances'), findsOneWidget);
       });
@@ -616,11 +619,138 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
 
-        expect(find.text('Monthly Income'), findsOneWidget);
         expect(find.text('Monthly Expense'), findsOneWidget);
-        expect(find.text('Remaining Balance'), findsOneWidget);
-        expect(find.text('Income'), findsOneWidget);
+        expect(find.text('Daily Expense'), findsOneWidget);
+        expect(find.text('Avg Expense'), findsOneWidget);
+        expect(find.text('Predicted Expense'), findsOneWidget);
+        expect(find.text('Weekly Expense Total'), findsOneWidget);
+        expect(find.text('Monthly Income'), findsNothing);
+        expect(find.text('Remaining Balance'), findsNothing);
       });
     }
+  });
+
+  group('Weekly expense breakdown calculation', () {
+    test('computes weekly totals accurately for 31-day, 28-day, and leap Feb months',
+        () {
+      final items = [
+        ExpenseModel(
+          val1: '1',
+          val2: '100',
+          val3: 'Dec 03 2026',
+          val4: '1',
+          val5: 'Food',
+        ),
+        ExpenseModel(
+          val1: '2',
+          val2: '250',
+          val3: 'Dec 10 2026',
+          val4: '1',
+          val5: 'Food',
+        ),
+        ExpenseModel(
+          val1: '3',
+          val2: '400',
+          val3: 'Dec 30 2026',
+          val4: '1',
+          val5: 'Food',
+        ),
+        ExpenseModel(
+          val1: '4',
+          val2: '150',
+          val3: 'Feb 29 2024',
+          val4: '1',
+          val5: 'Food',
+        ),
+      ];
+
+      final decBuckets = computeWeeklyExpensesForMonth(items, 2026, 12);
+      expect(decBuckets.length, 5);
+      expect(decBuckets[0].total, closeTo(100, 0.01)); // Dec 1-7
+      expect(decBuckets[1].total, closeTo(250, 0.01)); // Dec 8-14
+      expect(decBuckets[2].total, closeTo(0, 0.01)); // Dec 15-21
+      expect(decBuckets[3].total, closeTo(0, 0.01)); // Dec 22-28
+      expect(decBuckets[4].total, closeTo(400, 0.01)); // Dec 29-31
+      expect(decBuckets[4].dateRangeLabel, 'Dec 29–31');
+
+      final febNonLeap = computeWeeklyExpensesForMonth(items, 2026, 2);
+      expect(febNonLeap.length, 4);
+
+      final febLeap = computeWeeklyExpensesForMonth(items, 2024, 2);
+      expect(febLeap.length, 5);
+      expect(febLeap[4].dateRangeLabel, 'Feb 29');
+      expect(febLeap[4].total, closeTo(150, 0.01));
+    });
+  });
+
+  group('ExpensePage search total', () {
+    testWidgets('shows total amount of searched expense items', (tester) async {
+      final now = DateTime.now();
+      final dateStr = DateFormat('MMM dd yyyy').format(now);
+      final expRepo = _FakeExpenseRepository([
+        ExpenseModel(
+          val1: '1',
+          val2: '150',
+          val3: dateStr,
+          val4: '1',
+          val5: 'Food',
+          title: 'Lunch',
+        ),
+        ExpenseModel(
+          val1: '2',
+          val2: '300',
+          val3: dateStr,
+          val4: '1',
+          val5: 'Food',
+          title: 'Dinner',
+        ),
+        ExpenseModel(
+          val1: '3',
+          val2: '1000',
+          val3: dateStr,
+          val4: '2',
+          val5: 'Travel',
+          title: 'Flight',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        BlocProvider<ExpenseBloc>(
+          create: (_) => ExpenseBloc(expRepo),
+          child: ThemeProvider(
+            controller: ThemeController(ThemeMode.light),
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              darkTheme: AppTheme.dark(),
+              home: const ExpensePage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Month'), findsOneWidget);
+      expect(find.text('Year'), findsOneWidget);
+      expect(find.text('Day'), findsOneWidget);
+      expect(find.text('Range'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Food'));
+      await tester.pump();
+      expect(find.text('Food Total (2 items)'), findsOneWidget);
+      expect(find.text('₹450.00'), findsWidgets);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.pump();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search by category or note'),
+        'Food',
+      );
+      await tester.pump();
+
+      expect(find.text('Search Total (2 items)'), findsOneWidget);
+      expect(find.text('₹450.00'), findsWidgets);
+    });
   });
 }

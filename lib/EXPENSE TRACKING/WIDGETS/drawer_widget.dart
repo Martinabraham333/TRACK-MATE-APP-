@@ -20,6 +20,7 @@ import 'package:track_mate/PROFILE/MODELS/profile_model.dart';
 import 'package:track_mate/PROFILE/SCREENS/profile_page.dart';
 import 'package:track_mate/PROFILE/SERVICES/profile_controller.dart';
 import 'package:track_mate/PROFILE/WIDGETS/profile_avatar.dart';
+import 'package:track_mate/RECYCLE_BIN/SCREENS/recycle_bin_page.dart';
 import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
 
@@ -230,6 +231,21 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => const BackupRestorePage(),
+                  ),
+                );
+              },
+            ),
+            _DrawerActionTile(
+              icon: Icons.delete_outline_rounded,
+              iconColor: colors.warning,
+              title: "Recycle Bin",
+              subtitle: "Restore deleted expenses, income, notes & reminders",
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const RecycleBinPage(),
                   ),
                 );
               },

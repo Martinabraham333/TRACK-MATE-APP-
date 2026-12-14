@@ -16,7 +16,7 @@ initDatabase() async {
   try {
     db = await openDatabase(
       'trackmate.db',
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await db.execute(
             'CREATE TABLE CATEGORY (CATEG_ID INTEGER PRIMARY KEY, CATEG_NAME TEXT)');
@@ -34,6 +34,7 @@ initDatabase() async {
 
         await _createWorkoutAndDiaryTables(db);
         await _createMoneyAccountsAndMigrate(db);
+        await _createRecycleBinTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -59,6 +60,9 @@ initDatabase() async {
         }
         if (oldVersion < 9) {
           await _createMoneyAccountsAndMigrate(db);
+        }
+        if (oldVersion < 10) {
+          await _createRecycleBinTable(db);
         }
       },
       onOpen: (db) async {
@@ -325,6 +329,20 @@ Future<void> _createRemindersTable(Database db) async {
       SOUND_NAME TEXT NOT NULL DEFAULT 'reminder_bell',
       CREATED_AT TEXT NOT NULL,
       UPDATED_AT TEXT NOT NULL
+    )
+  ''');
+}
+
+Future<void> _createRecycleBinTable(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS RECYCLE_BIN (
+      BIN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+      ITEM_TYPE TEXT NOT NULL,
+      ORIGINAL_ID INTEGER NOT NULL,
+      TITLE TEXT NOT NULL,
+      SUBTITLE TEXT NOT NULL DEFAULT '',
+      PAYLOAD_JSON TEXT NOT NULL,
+      DELETED_AT TEXT NOT NULL
     )
   ''');
 }

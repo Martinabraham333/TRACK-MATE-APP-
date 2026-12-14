@@ -6,10 +6,9 @@ import 'package:track_mate/CONSTANTS.dart';
 import 'package:track_mate/DIARY/REPOSITORIES/diary_repository.dart';
 import 'package:track_mate/DIARY/SCREENS/diary_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/BLOC/EXPENSE_BLOC/expense_bloc.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/BLOC/INCOME_BLOC/income_bloc.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/REPOSITORIES/expense_repository.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/expense_page.dart';
-import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/track_money_page.dart';
+import 'package:track_mate/EXPENSE%20TRACKING/SCREENS/home_page.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/drawer_widget.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
@@ -105,12 +104,6 @@ class _MainDashboardState extends State<MainDashboard>
               DateFormat('yyyy').format(now),
               todayExpenseFormat,
               false,
-            ),
-          );
-      context.read<IncomeBloc>().add(
-            LoadIncomeEvent(
-              month: DateFormat('MMM').format(now),
-              year: DateFormat('yyyy').format(now),
             ),
           );
     }
@@ -454,10 +447,10 @@ class _MainDashboardState extends State<MainDashboard>
       children: [
         Expanded(
           child: _DashboardGridCard(
-            title: "Track Money",
-            description: "Income, expenses & balance.",
+            title: "Expense Tracker",
+            description: "Daily spending & budgets.",
             badge: "Today ₹${_todayExpense.toStringAsFixed(0)}",
-            icon: Icons.payments_rounded,
+            icon: Icons.account_balance_wallet_rounded,
             accentColor: expenseColor,
             trailingAction: Material(
               color: expenseColor.withValues(alpha: 0.16),
@@ -493,7 +486,7 @@ class _MainDashboardState extends State<MainDashboard>
                 ),
               ),
             ),
-            onTap: () => _navigateTo(const TrackMoneyPage()),
+            onTap: () => _navigateTo(const Home_Page()),
           ),
         ),
         const SizedBox(width: 10),

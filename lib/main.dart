@@ -22,6 +22,8 @@ import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
 import 'package:track_mate/NOTES/REPOSITORIES/note_repository.dart';
 import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
 import 'package:track_mate/PROFILE/SERVICES/profile_controller.dart';
+import 'package:track_mate/RECYCLE_BIN/BLOC/recycle_bin_bloc.dart';
+import 'package:track_mate/RECYCLE_BIN/REPOSITORIES/recycle_bin_repository.dart';
 import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
 import 'package:track_mate/REMINDERS/REPOSITORIES/reminder_repository.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/BLOC/workout_bloc.dart';
@@ -73,6 +75,7 @@ class MyApp extends StatelessWidget {
           RepositoryProvider(create: (context) => WorkoutRepository()),
           RepositoryProvider(create: (context) => NoteRepository()),
           RepositoryProvider(create: (context) => ReminderRepository()),
+          RepositoryProvider(create: (context) => RecycleBinRepository()),
           RepositoryProvider(create: (context) => DiaryCryptoService()),
           RepositoryProvider(
             create: (context) =>
@@ -114,6 +117,10 @@ class MyApp extends StatelessWidget {
             ),
             BlocProvider(
               create: (context) => DiaryBloc(context.read<DiaryRepository>()),
+            ),
+            BlocProvider(
+              create: (context) =>
+                  RecycleBinBloc(context.read<RecycleBinRepository>()),
             ),
           ],
           child: AnimatedBuilder(

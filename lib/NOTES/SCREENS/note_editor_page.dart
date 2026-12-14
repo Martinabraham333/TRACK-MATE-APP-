@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:track_mate/CONSTANTS.dart';
@@ -87,6 +88,25 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
     }
   }
 
+  Future<void> _copyCurrentNote() async {
+    final title = _titleController.text.trim();
+    final content = _contentController.text.trim();
+    final String text = (title.isNotEmpty && content.isNotEmpty)
+        ? '$title\n\n$content'
+        : (content.isNotEmpty ? content : title);
+    if (text.isEmpty) {
+      alertBoxMessage(context, 'Nothing to copy.');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Note copied to clipboard')),
+      );
+  }
+
   String _formatDateTime(String iso) {
     final dt = DateTime.tryParse(iso);
     if (dt == null) return iso;
@@ -124,6 +144,11 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
             ),
           ),
           actions: [
+            IconButton(
+              tooltip: "Copy Note",
+              onPressed: _copyCurrentNote,
+              icon: Icon(Icons.copy_rounded, color: colors.textPrimary),
+            ),
             if (_isEdit)
               IconButton(
                 tooltip: "Delete Note",

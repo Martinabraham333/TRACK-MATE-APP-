@@ -1,6 +1,8 @@
 import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/NOTES/MODELS/note_model.dart';
+import 'package:track_mate/RECYCLE_BIN/MODELS/recycle_bin_model.dart';
+import 'package:track_mate/RECYCLE_BIN/REPOSITORIES/recycle_bin_repository.dart';
 
 class NoteRepository {
   Future<int> addNote({
@@ -42,7 +44,28 @@ class NoteRepository {
   }
 
   Future<void> deleteNote(int id) async {
-    await db.delete('QUICK_NOTE', where: 'NOTE_ID = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'QUICK_NOTE',
+        where: 'NOTE_ID = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final row = rows.first;
+        final title = (row['TITLE'] ?? '').toString().trim();
+        final content = (row['CONTENT'] ?? '').toString().trim();
+        await RecycleBinRepository.archiveRecord(
+          executor: txn,
+          type: RecycleBinItemType.note,
+          originalId: id,
+          title: title.isNotEmpty ? title : 'Untitled Note',
+          subtitle: content.length > 60 ? '${content.substring(0, 60)}...' : content,
+          payload: Map<String, dynamic>.from(row),
+        );
+      }
+      await txn.delete('QUICK_NOTE', where: 'NOTE_ID = ?', whereArgs: [id]);
+    });
     LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 }

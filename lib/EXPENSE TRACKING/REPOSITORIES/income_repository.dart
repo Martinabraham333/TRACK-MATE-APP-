@@ -1,6 +1,8 @@
 import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/MODELS/income_model.dart';
+import 'package:track_mate/RECYCLE_BIN/MODELS/recycle_bin_model.dart';
+import 'package:track_mate/RECYCLE_BIN/REPOSITORIES/recycle_bin_repository.dart';
 
 class IncomeRepository {
   Future<int> addIncome({
@@ -64,7 +66,29 @@ class IncomeRepository {
   }
 
   Future<void> deleteIncome(int id) async {
-    await db.delete('INCOME', where: 'INCOME_ID = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'INCOME',
+        where: 'INCOME_ID = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final row = rows.first;
+        final amount = (row['AMOUNT'] as num?)?.toDouble() ?? 0.0;
+        final category = (row['CATEGORY'] ?? 'Other').toString();
+        final date = (row['DATE'] ?? '').toString();
+        await RecycleBinRepository.archiveRecord(
+          executor: txn,
+          type: RecycleBinItemType.income,
+          originalId: id,
+          title: (row['TITLE'] ?? 'Income').toString(),
+          subtitle: '+₹${amount.toStringAsFixed(2)} • $category • $date',
+          payload: Map<String, dynamic>.from(row),
+        );
+      }
+      await txn.delete('INCOME', where: 'INCOME_ID = ?', whereArgs: [id]);
+    });
     LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
