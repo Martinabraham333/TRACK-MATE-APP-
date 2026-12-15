@@ -109,7 +109,7 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                           Text(
                             profile.bio.trim().isNotEmpty
                                 ? profile.bio.trim()
-                                : "Track Mate • Tap to edit profile",
+                                : "Thaalam Life Tracker • Tap to edit profile",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -327,7 +327,7 @@ class _DrawerWidgetState extends State<DrawerWidget> {
                       Padding(
                         padding: const EdgeInsets.all(20),
                         child: Text(
-                          "Track Mate • Firebase Cloud Sync",
+                          "Thaalam Life Tracker • Firebase Cloud Sync",
                           style: TextStyle(
                             color: colors.textMuted,
                             fontSize: 11,

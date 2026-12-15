@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
@@ -34,13 +35,6 @@ class DatabaseBackupManager {
   static const String _filesPrefix = 'files/';
 
   static const List<String> _restorablePrefKeys = [
-    'app_theme_mode',
-    'profile_nickname',
-    'profile_full_name',
-    'profile_bio',
-    'profile_image_path',
-    'profile_avatar_preset',
-    'profile_setup_completed',
     'notif_master_enabled',
     'notif_expense_enabled',
     'notif_workout_enabled',
@@ -70,6 +64,11 @@ class DatabaseBackupManager {
       final docs = snap.docs.map((d) => d.data()).toList();
       collectionsData[colName] = docs;
       tableCounts[colName] = docs.length;
+    }
+
+    final userSnap = await dbService.userDoc.get();
+    if (userSnap.exists && userSnap.data() != null) {
+      collectionsData['_USER_PROFILE'] = [userSnap.data()!];
     }
 
     final dataJsonBytes =
@@ -103,20 +102,8 @@ class DatabaseBackupManager {
       );
     }
 
-    final avatarPath = prefs.getString('profile_image_path');
-    if (avatarPath != null && avatarPath.isNotEmpty) {
-      final avatarFile = File(avatarPath);
-      if (await avatarFile.exists()) {
-        final avatarBytes = await avatarFile.readAsBytes();
-        final fileName = p.basename(avatarPath);
-        archive.addFile(
-          ArchiveFile('$_filesPrefix$fileName', avatarBytes.length, avatarBytes),
-        );
-      }
-    }
-
     final metadata = BackupMetadata(
-      appName: 'Track Mate',
+      appName: 'Thaalam Life Tracker',
       backupFormatVersion: 2,
       schemaVersion: 10,
       createdAt: DateTime.now().toIso8601String(),
@@ -145,7 +132,7 @@ class DatabaseBackupManager {
     final fileName = 'track_mate_backup_$timestamp.$backupFileExtension';
 
     final savedUri = await FilePicker.saveFile(
-      dialogTitle: 'Save Track Mate Backup',
+      dialogTitle: 'Save Thaalam Life Tracker Backup',
       fileName: fileName,
       bytes: bytes,
     );
@@ -267,6 +254,7 @@ class DatabaseBackupManager {
 
     for (final entry in decoded.entries) {
       final colName = entry.key;
+      if (colName == '_USER_PROFILE') continue;
       final rows = (entry.value as List<dynamic>? ?? []);
       if (rows.isEmpty) continue;
 
@@ -291,28 +279,61 @@ class DatabaseBackupManager {
       }
     }
 
+    final profileRows = decoded['_USER_PROFILE'] as List<dynamic>?;
+    if (profileRows != null && profileRows.isNotEmpty) {
+      final profileData =
+          Map<String, dynamic>.from(profileRows.first as Map);
+      profileData['uid'] = dbService.currentUid;
+      await dbService.userDoc.set(profileData, SetOptions(merge: true));
+    }
+
     if (result.preferencesJson != null) {
       final prefs = await SharedPreferences.getInstance();
+      final Map<String, dynamic> legacyProfile = {};
       for (final entry in result.preferencesJson!.entries) {
+        final key = entry.key;
         final val = entry.value;
-        if (val is bool) {
-          await prefs.setBool(entry.key, val);
-        } else if (val is int) {
-          await prefs.setInt(entry.key, val);
-        } else if (val is double) {
-          await prefs.setDouble(entry.key, val);
-        } else if (val is String) {
-          await prefs.setString(entry.key, val);
+        if (key == 'profile_nickname' && val is String) {
+          legacyProfile['nickname'] = val;
+          continue;
+        } else if (key == 'profile_full_name' && val is String) {
+          legacyProfile['fullName'] = val;
+          continue;
+        } else if (key == 'profile_bio' && val is String) {
+          legacyProfile['bio'] = val;
+          continue;
+        } else if (key == 'profile_avatar_preset' && val is String) {
+          legacyProfile['avatarPreset'] = val;
+          continue;
+        } else if (key == 'profile_setup_completed' && val is bool) {
+          legacyProfile['setupCompleted'] = val;
+          continue;
+        } else if (key == 'app_theme_mode' && val is String) {
+          legacyProfile['themeMode'] = val;
+          continue;
+        } else if (key == 'profile_image_path') {
+          continue;
         }
+        if (val is bool) {
+          await prefs.setBool(key, val);
+        } else if (val is int) {
+          await prefs.setInt(key, val);
+        } else if (val is double) {
+          await prefs.setDouble(key, val);
+        } else if (val is String) {
+          await prefs.setString(key, val);
+        }
+      }
+      if (legacyProfile.isNotEmpty) {
+        await dbService.userDoc.set(legacyProfile, SetOptions(merge: true));
       }
     }
 
-    if (result.avatarBytes != null && result.avatarFileName != null) {
-      final docsDir = await getApplicationDocumentsDirectory();
-      final destPath = p.join(docsDir.path, result.avatarFileName!);
-      await File(destPath).writeAsBytes(result.avatarBytes!, flush: true);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('profile_image_path', destPath);
+    if (result.avatarBytes != null && result.avatarBytes!.isNotEmpty) {
+      await dbService.userDoc.set(
+        {'photoBase64': base64Encode(result.avatarBytes!)},
+        SetOptions(merge: true),
+      );
     }
 
     if (result.diaryRecoveryJson != null) {

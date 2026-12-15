@@ -45,7 +45,7 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
       _isCompleted = existing.isCompleted;
     } else {
       final now = DateTime.now();
-      final defaultTime = now.add(const Duration(hours: 1));
+      final defaultTime = now.add(const Duration(minutes: 10));
       final baseDate = widget.initialDate ?? defaultTime;
       _selectedDate = DateTime(baseDate.year, baseDate.month, baseDate.day);
       final isToday = _selectedDate.year == now.year &&
@@ -118,7 +118,7 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       alertBoxMessage(context, 'Please enter a reminder title.');
@@ -132,6 +132,12 @@ class _ReminderEditorPageState extends State<ReminderEditorPage> {
         'Please select a future date and time for this reminder.',
       );
       return;
+    }
+
+    if (!_isCompleted) {
+      await NotificationService.instance
+          .requestPermissions(requestExactAlarms: true);
+      if (!mounted) return;
     }
 
     if (_isEdit) {

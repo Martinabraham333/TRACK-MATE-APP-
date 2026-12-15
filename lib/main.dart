@@ -124,7 +124,7 @@ class MyApp extends StatelessWidget {
               return MaterialApp(
                 navigatorKey: NotificationService.instance.navigatorKey,
                 debugShowCheckedModeBanner: false,
-                title: 'Thaalam',
+                title: 'Thaalam Life Tracker',
                 theme: AppTheme.light(),
                 darkTheme: AppTheme.dark(),
                 themeMode: controller.themeMode,

@@ -112,7 +112,7 @@ class CustomeAppBar extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Track Mate',
+                      'Thaalam Life Tracker',
                       style: TextStyle(
                         color: colors.textMuted,
                         fontSize: 11,

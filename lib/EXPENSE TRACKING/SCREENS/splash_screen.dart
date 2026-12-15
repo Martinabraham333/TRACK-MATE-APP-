@@ -90,7 +90,7 @@ class _SplashScreenState extends State<SplashScreen> {
               isRepeatingAnimation: false,
               animatedTexts: [
                 ColorizeAnimatedText(
-                  "Track Mate",
+                  "Thaalam Life Tracker",
                   textStyle: const TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w800,

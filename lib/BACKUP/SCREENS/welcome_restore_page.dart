@@ -110,7 +110,7 @@ class _WelcomeRestorePageState extends State<WelcomeRestorePage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Would you like to restore your previous Track Mate data?',
+                          'Would you like to restore your previous Thaalam Life Tracker data?',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: colors.textSecondary,

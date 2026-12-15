@@ -45,7 +45,7 @@ class BackupMetadata {
     final rawCounts = json['tableCounts'] as Map<String, dynamic>? ?? {};
     final rawHashes = json['bundleFilesSha256'] as Map<String, dynamic>? ?? {};
     return BackupMetadata(
-      appName: (json['appName'] ?? 'Track Mate').toString(),
+      appName: (json['appName'] ?? 'Thaalam Life Tracker').toString(),
       backupFormatVersion:
           (json['backupFormatVersion'] as num?)?.toInt() ?? 1,
       schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,

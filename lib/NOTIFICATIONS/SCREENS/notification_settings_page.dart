@@ -555,7 +555,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                           _TroubleshootRow(
                             title: "Battery & Background Optimization",
                             body:
-                                "On Samsung, OnePlus, Oppo, Vivo, Xiaomi/Redmi, and Realme devices, set Track Mate's Battery usage to 'Unrestricted' / 'Allow background activity' so the OS does not freeze scheduled alarms.",
+                                "On Samsung, OnePlus, Oppo, Vivo, Xiaomi/Redmi, and Realme devices, set Thaalam Life Tracker's Battery usage to 'Unrestricted' / 'Allow background activity' so the OS does not freeze scheduled alarms.",
                           ),
                           const SizedBox(height: 10),
                           _TroubleshootRow(
@@ -567,7 +567,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
                           _TroubleshootRow(
                             title: "Force Stop Limitation",
                             body:
-                                "If you manually 'Force Stop' Track Mate from Android Settings, Android cancels all pending alarms until you open the app again.",
+                                "If you manually 'Force Stop' Thaalam Life Tracker from Android Settings, Android cancels all pending alarms until you open the app again.",
                           ),
                         ],
                       ),

@@ -43,7 +43,7 @@ class GoogleDriveBackupService {
   static final GoogleDriveBackupService instance =
       GoogleDriveBackupService._();
 
-  static const String _backupFolderName = 'Track Mate Backups';
+  static const String _backupFolderName = 'Thaalam Life Tracker Backups';
   static const String latestDriveBackupFileName = 'track_mate_latest.tmbk';
 
   final ValueNotifier<String?> lastErrorNotifier = ValueNotifier<String?>(null);
@@ -119,7 +119,7 @@ class GoogleDriveBackupService {
       ..mimeType = 'application/vnd.google-apps.folder';
     final created = await api.files.create(folder, $fields: 'id');
     if (created.id == null) {
-      throw const BackupException('Unable to create Track Mate folder on Google Drive.');
+      throw const BackupException('Unable to create Thaalam Life Tracker folder on Google Drive.');
     }
     return created.id!;
   }

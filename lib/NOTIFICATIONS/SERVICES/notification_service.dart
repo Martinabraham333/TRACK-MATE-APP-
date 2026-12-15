@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -477,12 +478,26 @@ class NotificationService {
   }
 
   Future<String> _loadSavedNickname([SharedPreferences? shared]) async {
-    final prefs = shared ?? await SharedPreferences.getInstance();
-    final nick = (prefs.getString(_keyProfileNickname) ?? '').trim();
-    if (nick.isNotEmpty) return nick;
-    final full = (prefs.getString(_keyProfileFullName) ?? '').trim();
-    if (full.isEmpty) return '';
-    return full.split(RegExp(r'\s+')).first;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      try {
+        final snap = await FirebaseDatabaseService.instance.firestore
+            .collection('users')
+            .doc(user.uid)
+            .get()
+            .timeout(const Duration(seconds: 3));
+        final data = snap.data();
+        if (data != null) {
+          final nick = (data['nickname'] as String? ?? '').trim();
+          if (nick.isNotEmpty) return nick;
+          final full = (data['fullName'] as String? ?? '').trim();
+          if (full.isNotEmpty) return full.split(RegExp(r'\s+')).first;
+        }
+      } catch (_) {}
+      final disp = (user.displayName ?? '').trim();
+      if (disp.isNotEmpty) return disp.split(RegExp(r'\s+')).first;
+    }
+    return '';
   }
 
   Future<void> _performSync({
@@ -599,47 +614,77 @@ class NotificationService {
     return next;
   }
 
+  Future<void> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails details,
+    required AndroidScheduleMode preferredMode,
+    String? payload,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledDate,
+        details,
+        androidScheduleMode: preferredMode,
+        payload: payload,
+      );
+    } on PlatformException catch (e) {
+      if (preferredMode != AndroidScheduleMode.inexactAllowWhileIdle) {
+        debugPrint(
+          'zonedSchedule($id) fallback to inexactAllowWhileIdle after $e',
+        );
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: payload,
+        );
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   Future<void> _performSchedulePersonalReminder(ReminderModel reminder) async {
     try {
       await initialize();
       await refreshLocalTimezone();
       if (!_initialized) return;
 
-      final notifId =
+      final mainNotifId =
           NotificationPlanner.personalReminderNotificationId(reminder.id);
-      await _plugin.cancel(notifId);
+      final preNotifId =
+          NotificationPlanner.personalReminderPreNotificationId(reminder.id);
+      await _plugin.cancel(mainNotifId);
+      await _plugin.cancel(preNotifId);
 
       final now = DateTime.now();
       final scheduled = reminder.scheduledDateTime;
-      final notifyAt = NotificationPlanner.personalReminderNotifyAt(
-        scheduledAt: scheduled,
-        now: now,
-        isCompleted: reminder.isCompleted,
-      );
-      if (notifyAt == null) {
+      if (reminder.isCompleted || !scheduled.isAfter(now)) {
         return;
       }
 
       final prefs = await loadPreferences();
       await ensureNotificationChannels(prefs);
 
-      final exactMode = await _resolveAndroidScheduleMode();
-      final scheduleMode = exactMode == AndroidScheduleMode.exactAllowWhileIdle
-          ? AndroidScheduleMode.alarmClock
-          : exactMode;
-      final tzDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
-        tz.local,
-        notifyAt.millisecondsSinceEpoch,
-      );
-
+      final scheduleMode = await _resolveAndroidScheduleMode();
       final timeLabel = DateFormat('MMM dd, hh:mm a').format(scheduled);
-      final body = reminder.description.trim().isEmpty
-          ? 'Scheduled for $timeLabel'
-          : '$timeLabel • ${reminder.description.trim()}';
+      final desc = reminder.description.trim();
+      final mainBody = desc.isEmpty ? 'Scheduled for $timeLabel' : '$timeLabel • $desc';
 
-      final selectedSound = prefs.personalReminderSound.trim().isEmpty
-          ? 'reminder_bell'
-          : prefs.personalReminderSound.trim();
+      final reminderSound = reminder.soundName.trim();
+      final prefSound = prefs.personalReminderSound.trim();
+      final selectedSound = reminderSound.isNotEmpty
+          ? reminderSound
+          : (prefSound.isNotEmpty ? prefSound : 'reminder_bell');
       final channelId = NotificationPlanner.personalReminderChannelId(
         selectedSound,
         soundEnabled: prefs.soundEnabled,
@@ -678,20 +723,49 @@ class NotificationService {
         presentBadge: true,
         presentSound: prefs.soundEnabled,
       );
+      final details = NotificationDetails(
+        android: androidDetails,
+        iOS: darwinDetails,
+        macOS: darwinDetails,
+      );
 
-      await _plugin.zonedSchedule(
-        notifId,
-        reminder.title,
-        body,
-        tzDate,
-        NotificationDetails(
-          android: androidDetails,
-          iOS: darwinDetails,
-          macOS: darwinDetails,
-        ),
-        androidScheduleMode: scheduleMode,
+      final mainTzDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.local,
+        scheduled.millisecondsSinceEpoch,
+      );
+      await _zonedScheduleWithFallback(
+        id: mainNotifId,
+        title: reminder.title,
+        body: mainBody,
+        scheduledDate: mainTzDate,
+        details: details,
+        preferredMode: scheduleMode,
         payload: 'reminder:${reminder.id}',
       );
+      debugPrint(
+        'Scheduled personal reminder ${reminder.id} (notifId=$mainNotifId) for $mainTzDate using $scheduleMode',
+      );
+
+      final preAlertAt =
+          scheduled.subtract(NotificationPlanner.personalReminderLeadTime);
+      if (preAlertAt.isAfter(now)) {
+        final preTzDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
+          tz.local,
+          preAlertAt.millisecondsSinceEpoch,
+        );
+        final preBody = desc.isEmpty
+            ? 'In 10 minutes ($timeLabel)'
+            : 'In 10 minutes ($timeLabel) • $desc';
+        await _zonedScheduleWithFallback(
+          id: preNotifId,
+          title: 'Upcoming: ${reminder.title}',
+          body: preBody,
+          scheduledDate: preTzDate,
+          details: details,
+          preferredMode: scheduleMode,
+          payload: 'reminder:${reminder.id}',
+        );
+      }
     } catch (e) {
       debugPrint('schedulePersonalReminder(${reminder.id}) skipped: $e');
     }
@@ -705,6 +779,9 @@ class NotificationService {
         if (!_initialized) return;
         await _plugin.cancel(
           NotificationPlanner.personalReminderNotificationId(reminderId),
+        );
+        await _plugin.cancel(
+          NotificationPlanner.personalReminderPreNotificationId(reminderId),
         );
       } catch (e) {
         debugPrint('cancelPersonalReminder($reminderId) skipped: $e');

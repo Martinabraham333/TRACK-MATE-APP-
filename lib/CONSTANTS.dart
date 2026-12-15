@@ -1,6 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
+import 'package:track_mate/DATABASE.dart';
 
 // Legacy color globals retained for backward compatibility.
 Color PrimaryColor = const Color(0xFF0E0E11);
@@ -273,8 +274,6 @@ class AppTheme {
 }
 
 class ThemeController extends ChangeNotifier {
-  static const String _storageKey = 'app_theme_mode';
-
   ThemeMode _themeMode;
 
   ThemeController([ThemeMode initialMode = ThemeMode.system])
@@ -283,27 +282,48 @@ class ThemeController extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
 
   static Future<ThemeController> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_storageKey);
-    return ThemeController(_decode(saved));
+    final controller = ThemeController();
+    await controller.reloadFromStorage();
+    return controller;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, _encode(mode));
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null && uid.isNotEmpty) {
+      try {
+        await FirebaseDatabaseService.instance.firestore
+            .collection('users')
+            .doc(uid)
+            .set(
+              {
+                'themeMode': _encode(mode),
+                'updatedAt': DateTime.now().toIso8601String(),
+              },
+              SetOptions(merge: true),
+            );
+      } catch (_) {}
+    }
   }
 
   Future<void> reloadFromStorage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final next = _decode(prefs.getString(_storageKey));
-    if (next != _themeMode) {
-      _themeMode = next;
-      notifyListeners();
-    }
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return;
+    try {
+      final snap = await FirebaseDatabaseService.instance.firestore
+          .collection('users')
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 6));
+      final saved = snap.data()?['themeMode'] as String?;
+      final next = _decode(saved);
+      if (next != _themeMode) {
+        _themeMode = next;
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   static String _encode(ThemeMode mode) {

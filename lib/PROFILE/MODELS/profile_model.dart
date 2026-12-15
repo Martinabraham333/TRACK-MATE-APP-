@@ -51,7 +51,7 @@ class UserProfile {
   final String nickname;
   final String fullName;
   final String bio;
-  final String? imagePath;
+  final String? photoBase64;
   final String? avatarPreset;
   final bool setupCompleted;
 
@@ -59,10 +59,38 @@ class UserProfile {
     this.nickname = '',
     this.fullName = '',
     this.bio = '',
-    this.imagePath,
+    this.photoBase64,
     this.avatarPreset,
     this.setupCompleted = false,
   });
+
+  factory UserProfile.fromMap(Map<String, dynamic> map) {
+    final rawPhoto = map['photoBase64'] as String?;
+    final rawPreset = map['avatarPreset'] as String?;
+    final rawFullName = (map['fullName'] as String?) ?? '';
+    final rawDisplayName = (map['displayName'] as String?) ?? '';
+    return UserProfile(
+      nickname: (map['nickname'] as String?) ?? '',
+      fullName: rawFullName.isNotEmpty ? rawFullName : rawDisplayName,
+      bio: (map['bio'] as String?) ?? '',
+      photoBase64:
+          (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null,
+      avatarPreset:
+          (rawPreset != null && rawPreset.isNotEmpty) ? rawPreset : null,
+      setupCompleted: (map['setupCompleted'] as bool?) ?? false,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'nickname': nickname.trim(),
+      'fullName': fullName.trim(),
+      'bio': bio.trim(),
+      'photoBase64': photoBase64,
+      'avatarPreset': avatarPreset,
+      'setupCompleted': setupCompleted,
+    };
+  }
 
   bool get hasCustomName =>
       nickname.trim().isNotEmpty || fullName.trim().isNotEmpty;
@@ -70,7 +98,7 @@ class UserProfile {
   String get displayName {
     if (nickname.trim().isNotEmpty) return nickname.trim();
     if (fullName.trim().isNotEmpty) return fullName.trim();
-    return 'Track Mate User';
+    return 'Thaalam Life Tracker User';
   }
 
   String get greetingName {
@@ -83,8 +111,8 @@ class UserProfile {
     String? nickname,
     String? fullName,
     String? bio,
-    String? imagePath,
-    bool clearImagePath = false,
+    String? photoBase64,
+    bool clearPhotoBase64 = false,
     String? avatarPreset,
     bool clearAvatarPreset = false,
     bool? setupCompleted,
@@ -93,7 +121,8 @@ class UserProfile {
       nickname: nickname ?? this.nickname,
       fullName: fullName ?? this.fullName,
       bio: bio ?? this.bio,
-      imagePath: clearImagePath ? null : (imagePath ?? this.imagePath),
+      photoBase64:
+          clearPhotoBase64 ? null : (photoBase64 ?? this.photoBase64),
       avatarPreset:
           clearAvatarPreset ? null : (avatarPreset ?? this.avatarPreset),
       setupCompleted: setupCompleted ?? this.setupCompleted,

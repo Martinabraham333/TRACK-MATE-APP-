@@ -91,6 +91,9 @@ class _AuthScreenState extends State<AuthScreen> {
       }
 
       if (!mounted) return;
+      await ProfileProvider.maybeOf(context)?.reloadFromStorage();
+      await ThemeProvider.maybeOf(context)?.reloadFromStorage();
+      if (!mounted) return;
       _reloadAllBlocs(context);
 
       final setupDone =
@@ -357,7 +360,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      'Track Mate',
+                      'Thaalam Life Tracker',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.textPrimary,

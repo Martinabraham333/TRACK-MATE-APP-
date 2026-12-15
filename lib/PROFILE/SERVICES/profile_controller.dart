@@ -1,76 +1,133 @@
-import 'dart:io';
+import 'dart:async';
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:track_mate/BACKUP/SERVICES/local_auto_backup_service.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/PROFILE/MODELS/profile_model.dart';
 
 class ProfileController extends ChangeNotifier {
-  static const _keyNickname = 'profile_nickname';
-  static const _keyFullName = 'profile_full_name';
-  static const _keyBio = 'profile_bio';
-  static const _keyImagePath = 'profile_image_path';
-  static const _keyAvatarPreset = 'profile_avatar_preset';
-  static const _keySetupCompleted = 'profile_setup_completed';
-
   UserProfile _profile;
+  StreamSubscription<User?>? _authSub;
+  String? _loadedUid;
 
   ProfileController([UserProfile initial = const UserProfile()])
-      : _profile = initial;
+      : _profile = initial {
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user == null) {
+        _loadedUid = null;
+        if (_profile.hasCustomName ||
+            _profile.setupCompleted ||
+            _profile.photoBase64 != null) {
+          _profile = const UserProfile();
+          notifyListeners();
+        }
+      } else if (user.uid != _loadedUid) {
+        reloadFromStorage();
+      }
+    });
+  }
 
   UserProfile get profile => _profile;
 
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
   static Future<ProfileController> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final imagePath = prefs.getString(_keyImagePath);
-    return ProfileController(
-      UserProfile(
-        nickname: prefs.getString(_keyNickname) ?? '',
-        fullName: prefs.getString(_keyFullName) ?? '',
-        bio: prefs.getString(_keyBio) ?? '',
-        imagePath:
-            (imagePath != null && imagePath.isNotEmpty) ? imagePath : null,
-        avatarPreset: prefs.getString(_keyAvatarPreset),
-        setupCompleted: prefs.getBool(_keySetupCompleted) ?? false,
-      ),
-    );
+    final controller = ProfileController();
+    await controller.reloadFromStorage();
+    return controller;
   }
 
   Future<void> saveProfile(UserProfile updated) async {
-    _profile = updated.copyWith(setupCompleted: true);
+    final completed = updated.copyWith(setupCompleted: true);
+    _profile = completed;
     notifyListeners();
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyNickname, _profile.nickname.trim());
-    await prefs.setString(_keyFullName, _profile.fullName.trim());
-    await prefs.setString(_keyBio, _profile.bio.trim());
-    await prefs.setBool(_keySetupCompleted, true);
-
-    if (_profile.imagePath != null && _profile.imagePath!.isNotEmpty) {
-      await prefs.setString(_keyImagePath, _profile.imagePath!);
-    } else {
-      await prefs.remove(_keyImagePath);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw StateError('No authenticated user signed in.');
     }
 
-    if (_profile.avatarPreset != null && _profile.avatarPreset!.isNotEmpty) {
-      await prefs.setString(_keyAvatarPreset, _profile.avatarPreset!);
-    } else {
-      await prefs.remove(_keyAvatarPreset);
+    final trimmedFull = completed.fullName.trim();
+    final trimmedNick = completed.nickname.trim();
+    final resolvedDisplay = trimmedFull.isNotEmpty
+        ? trimmedFull
+        : (trimmedNick.isNotEmpty ? trimmedNick : (user.displayName ?? ''));
+
+    final payload = <String, dynamic>{
+      'uid': user.uid,
+      'email': user.email ?? '',
+      'nickname': trimmedNick,
+      'fullName': trimmedFull,
+      'displayName': resolvedDisplay,
+      'bio': completed.bio.trim(),
+      'setupCompleted': true,
+      'photoBase64': (completed.photoBase64 != null &&
+              completed.photoBase64!.isNotEmpty)
+          ? completed.photoBase64
+          : FieldValue.delete(),
+      'avatarPreset': (completed.avatarPreset != null &&
+              completed.avatarPreset!.isNotEmpty)
+          ? completed.avatarPreset
+          : FieldValue.delete(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+
+    await FirebaseDatabaseService.instance.firestore
+        .collection('users')
+        .doc(user.uid)
+        .set(payload, SetOptions(merge: true));
+
+    _loadedUid = user.uid;
+
+    if (trimmedFull.isNotEmpty && trimmedFull != (user.displayName ?? '')) {
+      try {
+        await user.updateDisplayName(trimmedFull);
+      } catch (_) {}
     }
-    LocalAutoBackupService.instance.notifyDatabaseChanged();
   }
 
   Future<void> reloadFromStorage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final imagePath = prefs.getString(_keyImagePath);
-    _profile = UserProfile(
-      nickname: prefs.getString(_keyNickname) ?? '',
-      fullName: prefs.getString(_keyFullName) ?? '',
-      bio: prefs.getString(_keyBio) ?? '',
-      imagePath: (imagePath != null && imagePath.isNotEmpty) ? imagePath : null,
-      avatarPreset: prefs.getString(_keyAvatarPreset),
-      setupCompleted: prefs.getBool(_keySetupCompleted) ?? false,
-    );
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _loadedUid = null;
+      _profile = const UserProfile();
+      notifyListeners();
+      return;
+    }
+
+    _loadedUid = user.uid;
+    try {
+      final snap = await FirebaseDatabaseService.instance.firestore
+          .collection('users')
+          .doc(user.uid)
+          .get()
+          .timeout(const Duration(seconds: 6));
+
+      if (snap.exists && snap.data() != null) {
+        var loaded = UserProfile.fromMap(snap.data()!);
+        if (loaded.fullName.isEmpty &&
+            (user.displayName?.trim().isNotEmpty ?? false)) {
+          loaded = loaded.copyWith(fullName: user.displayName!.trim());
+        }
+        _profile = loaded;
+      } else {
+        _profile = UserProfile(
+          fullName: user.displayName?.trim() ?? '',
+        );
+      }
+    } catch (_) {
+      // Keep current profile or fallback to FirebaseAuth displayName if offline.
+      if (!_profile.hasCustomName &&
+          (user.displayName?.trim().isNotEmpty ?? false)) {
+        _profile = UserProfile(fullName: user.displayName!.trim());
+      }
+    }
     notifyListeners();
   }
 
@@ -78,30 +135,12 @@ class ProfileController extends ChangeNotifier {
     await saveProfile(_profile.copyWith(setupCompleted: true));
   }
 
-  /// Copies a picked image into the app's persistent data directory so it
-  /// survives OS temp cache cleanups and app restarts.
-  Future<String> persistPickedImage(String sourcePath) async {
-    final sourceFile = File(sourcePath);
-    if (!await sourceFile.exists()) return sourcePath;
-
-    final appDir = await getApplicationDocumentsDirectory();
-    final ext = sourcePath.contains('.')
-        ? sourcePath.split('.').last.toLowerCase()
-        : 'jpg';
-    final destPath =
-        '${appDir.path}${Platform.pathSeparator}profile_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
-
-    // Remove previous copied avatar if present
-    final oldPath = _profile.imagePath;
-    if (oldPath != null && oldPath.isNotEmpty && oldPath != sourcePath) {
-      try {
-        final oldFile = File(oldPath);
-        if (await oldFile.exists()) await oldFile.delete();
-      } catch (_) {}
-    }
-
-    final copied = await sourceFile.copy(destPath);
-    return copied.path;
+  /// Reads the picked image bytes and encodes them as base64 so the photo is
+  /// stored directly in Firebase Firestore without local file dependencies.
+  Future<String?> encodePickedImage(XFile picked) async {
+    final bytes = await picked.readAsBytes();
+    if (bytes.isEmpty) return null;
+    return base64Encode(bytes);
   }
 }
 

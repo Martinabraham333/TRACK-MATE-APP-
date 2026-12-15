@@ -1,1 +1,28 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"thaalam-life-tracker","appId":"1:1052569595036:android:5085019c35d953518b9159","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"thaalam-life-tracker","configurations":{"android":"1:1052569595036:android:5085019c35d953518b9159","ios":"1:1052569595036:ios:b60db57395c9b22e8b9159","macos":"1:1052569595036:ios:2b24e64dcadc98738b9159","web":"1:1052569595036:web:5b263d668877e09c8b9159","windows":"1:1052569595036:web:d6674a45a28b266e8b9159"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "thaalam-life-tracker",
+          "appId": "1:1052569595036:android:5085019c35d953518b9159",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "thaalam-life-tracker",
+          "configurations": {
+            "android": "1:1052569595036:android:5085019c35d953518b9159",
+            "ios": "1:1052569595036:ios:b60db57395c9b22e8b9159",
+            "macos": "1:1052569595036:ios:2b24e64dcadc98738b9159",
+            "web": "1:1052569595036:web:5b263d668877e09c8b9159",
+            "windows": "1:1052569595036:web:d6674a45a28b266e8b9159"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

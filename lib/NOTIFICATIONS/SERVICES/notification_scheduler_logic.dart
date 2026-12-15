@@ -122,7 +122,11 @@ class NotificationPlanner {
   /// Unique notification ID for personal reminders (strictly >= 10001, never
   /// colliding with daily tracker slots 100..414 or test IDs 901..904).
   static int personalReminderNotificationId(int reminderId) =>
-      10000 + reminderId;
+      10000 + (reminderId.abs() % 1000000);
+
+  /// Unique notification ID for the 10-minute pre-alert of a personal reminder.
+  static int personalReminderPreNotificationId(int reminderId) =>
+      2000000 + (reminderId.abs() % 1000000);
 
   static const Duration personalReminderLeadTime = Duration(minutes: 10);
 

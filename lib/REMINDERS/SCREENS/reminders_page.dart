@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,8 @@ import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/fintech_ui.dart';
 import 'package:track_mate/EXPENSE%20TRACKING/WIDGETS/yes_or_no_widget.dart';
 import 'package:track_mate/NOTES/BLOC/note_bloc.dart';
 import 'package:track_mate/NOTES/MODELS/note_model.dart';
+import 'package:track_mate/NOTIFICATIONS/MODELS/notification_preferences.dart';
+import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
 import 'package:track_mate/REMINDERS/BLOC/reminder_bloc.dart';
 import 'package:track_mate/REMINDERS/MODELS/reminder_model.dart';
 import 'package:track_mate/REMINDERS/SCREENS/reminder_editor_page.dart';
@@ -39,12 +42,15 @@ class RemindersPage extends StatefulWidget {
   State<RemindersPage> createState() => _RemindersPageState();
 }
 
-class _RemindersPageState extends State<RemindersPage> {
+class _RemindersPageState extends State<RemindersPage>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   _CalendarViewMode _viewMode = _CalendarViewMode.calendar;
   _ReminderFilter _activeFilter = _ReminderFilter.all;
   late DateTime _focusedMonth;
   late DateTime _selectedDate;
+  Timer? _clockRefreshTimer;
+  NotificationPermissionStatus? _permStatus;
 
   static final DateFormat _expenseDateFmt = DateFormat('MMM dd yyyy');
   static final DateFormat _isoDateFmt = DateFormat('yyyy-MM-dd');
@@ -52,14 +58,36 @@ class _RemindersPageState extends State<RemindersPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final now = DateTime.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
     _selectedDate = DateTime(now.year, now.month, now.day);
     context.read<ReminderBloc>().add(const LoadRemindersEvent());
+    _refreshPermissionStatus();
+    _clockRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _refreshPermissionStatus() async {
+    final status = await NotificationService.instance.checkPermissionStatus();
+    if (mounted) {
+      setState(() => _permStatus = status);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshPermissionStatus();
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    _clockRefreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
   }
@@ -271,6 +299,66 @@ class _RemindersPageState extends State<RemindersPage> {
       body: ResponsiveBody(
         child: Column(
           children: [
+            if (_permStatus != null &&
+                (!_permStatus!.notificationsEnabled ||
+                    !_permStatus!.exactAlarmsEnabled))
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 4),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colors.warning.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_off_rounded,
+                        color: colors.warning,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          !_permStatus!.notificationsEnabled
+                              ? 'Notifications are disabled for this app.'
+                              : 'Exact alarms are disabled — reminders may be delayed.',
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await NotificationService.instance
+                              .requestPermissions(requestExactAlarms: true);
+                          await _refreshPermissionStatus();
+                        },
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 30),
+                        ),
+                        child: Text(
+                          'Enable',
+                          style: TextStyle(
+                            color: colors.accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 10),
               child: _buildViewSwitcher(colors),

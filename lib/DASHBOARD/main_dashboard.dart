@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -42,6 +43,7 @@ class _MainDashboardState extends State<MainDashboard>
     with WidgetsBindingObserver {
   double _todayExpense = 0.0;
   bool _hasTodayDiary = false;
+  Timer? _clockRefreshTimer;
 
   @override
   void initState() {
@@ -49,10 +51,14 @@ class _MainDashboardState extends State<MainDashboard>
     WidgetsBinding.instance.addObserver(this);
     _refreshSummaries();
     _setupNotifications();
+    _clockRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _clockRefreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -199,7 +205,7 @@ class _MainDashboardState extends State<MainDashboard>
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                "Track Mate",
+                                "Thaalam Life Tracker",
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

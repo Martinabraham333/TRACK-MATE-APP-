@@ -23,7 +23,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final TextEditingController _bioController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
-  String? _imagePath;
+  String? _photoBase64;
   String? _avatarPreset;
   bool _loaded = false;
   bool _saving = false;
@@ -36,7 +36,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _nicknameController.text = profile.nickname;
       _fullNameController.text = profile.fullName;
       _bioController.text = profile.bio;
-      _imagePath = profile.imagePath;
+      _photoBase64 = profile.photoBase64;
       _avatarPreset = profile.avatarPreset ?? kAvatarPresets.first.key;
       _loaded = true;
     }
@@ -54,7 +54,7 @@ class _ProfilePageState extends State<ProfilePage> {
         nickname: _nicknameController.text,
         fullName: _fullNameController.text,
         bio: _bioController.text,
-        imagePath: _imagePath,
+        photoBase64: _photoBase64,
         avatarPreset: _avatarPreset,
         setupCompleted: true,
       );
@@ -63,16 +63,16 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final picked = await _picker.pickImage(
         source: source,
-        maxWidth: 600,
-        maxHeight: 600,
-        imageQuality: 85,
+        maxWidth: 400,
+        maxHeight: 400,
+        imageQuality: 75,
       );
       if (picked == null || !mounted) return;
       final controller = ProfileProvider.of(context);
-      final savedPath = await controller.persistPickedImage(picked.path);
+      final encoded = await controller.encodePickedImage(picked);
       if (!mounted) return;
       setState(() {
-        _imagePath = savedPath;
+        _photoBase64 = encoded;
       });
     } catch (_) {
       if (!mounted) return;
@@ -123,7 +123,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     _pickImage(ImageSource.camera);
                   },
                 ),
-                if (_imagePath != null && _imagePath!.isNotEmpty)
+                if (_photoBase64 != null && _photoBase64!.isNotEmpty)
                   ListTile(
                     leading: Icon(Icons.delete_outline_rounded, color: colors.danger),
                     title: Text(
@@ -132,7 +132,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     onTap: () {
                       Navigator.pop(sheetCtx);
-                      setState(() => _imagePath = null);
+                      setState(() => _photoBase64 = null);
                     },
                   ),
               ],
@@ -146,35 +146,51 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _saveAndContinue() async {
     if (_saving) return;
     setState(() => _saving = true);
-    final controller = ProfileProvider.of(context);
-    await controller.saveProfile(_previewProfile);
-    if (!mounted) return;
+    try {
+      final controller = ProfileProvider.of(context);
+      await controller.saveProfile(_previewProfile);
+      if (!mounted) return;
 
-    if (widget.isOnboarding) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const MainDashboard()),
-      );
-    } else {
+      if (widget.isOnboarding) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const MainDashboard()),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile saved'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile saved'),
-          duration: Duration(seconds: 2),
-        ),
+        SnackBar(content: Text('Failed to save profile: $e')),
       );
-      Navigator.pop(context);
     }
   }
 
   Future<void> _skipOnboarding() async {
     if (_saving) return;
     setState(() => _saving = true);
-    await ProfileProvider.of(context).markSetupSkipped();
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const MainDashboard()),
-    );
+    try {
+      await ProfileProvider.of(context).markSetupSkipped();
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const MainDashboard()),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to skip setup: $e')),
+      );
+    }
   }
 
   @override
@@ -289,7 +305,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       const SizedBox(height: 4),
                       Text(
                         widget.isOnboarding
-                            ? 'Personalize your Track Mate experience (optional)'
+                            ? 'Personalize your Thaalam Life Tracker experience (optional)'
                             : 'Tap your avatar to update your profile photo',
                         textAlign: TextAlign.center,
                         style: TextStyle(
