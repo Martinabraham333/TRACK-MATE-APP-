@@ -18,6 +18,7 @@ class FirebaseDatabaseService {
     'exercises',
     'workouts',
     'workout_details',
+    'workout_rewards',
     'DIARY_ENTRY',
     'QUICK_NOTE',
     'REMINDER',

@@ -3,6 +3,7 @@ import 'package:track_mate/NOTIFICATIONS/MODELS/notification_preferences.dart';
 import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_scheduler_logic.dart';
 import 'package:track_mate/NOTIFICATIONS/SERVICES/notification_service.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_rewards_models.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_tracker_models.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/REPOSITORIES/workout_repository.dart';
 
@@ -194,6 +195,37 @@ class DeleteDailyWorkoutEvent extends WorkoutEvent {
   const DeleteDailyWorkoutEvent(this.workoutId);
 }
 
+class AddWorkoutRewardEvent extends WorkoutEvent {
+  final String title;
+  final String emoji;
+  final int targetPoints;
+
+  const AddWorkoutRewardEvent({
+    required this.title,
+    required this.emoji,
+    required this.targetPoints,
+  });
+}
+
+class UpdateWorkoutRewardEvent extends WorkoutEvent {
+  final int id;
+  final String title;
+  final String emoji;
+  final int targetPoints;
+
+  const UpdateWorkoutRewardEvent({
+    required this.id,
+    required this.title,
+    required this.emoji,
+    required this.targetPoints,
+  });
+}
+
+class DeleteWorkoutRewardEvent extends WorkoutEvent {
+  final int id;
+  const DeleteWorkoutRewardEvent(this.id);
+}
+
 sealed class WorkoutState {
   const WorkoutState();
 }
@@ -216,7 +248,11 @@ class WorkoutLoaded extends WorkoutState {
   final List<DailyWorkout> dailyWorkouts;
   final DailyWorkout? todayWorkout;
   final WorkoutProgressStats progressStats;
+  final List<WorkoutRewardItem> rewards;
+  final WeeklyPointsSummary currentWeekSummary;
+  final List<WeeklyPointsSummary> previousWeeks;
   final String message;
+  final bool isProcessing;
 
   const WorkoutLoaded({
     required this.workouts,
@@ -228,8 +264,31 @@ class WorkoutLoaded extends WorkoutState {
     this.dailyWorkouts = const [],
     this.todayWorkout,
     required this.progressStats,
+    this.rewards = const [],
+    required this.currentWeekSummary,
+    this.previousWeeks = const [],
     this.message = '',
+    this.isProcessing = false,
   });
+
+  WorkoutLoaded copyWith({bool? isProcessing, String? message}) {
+    return WorkoutLoaded(
+      workouts: workouts,
+      allLogs: allLogs,
+      selectedDate: selectedDate,
+      selectedDateLogs: selectedDateLogs,
+      analytics: analytics,
+      exercises: exercises,
+      dailyWorkouts: dailyWorkouts,
+      todayWorkout: todayWorkout,
+      progressStats: progressStats,
+      rewards: rewards,
+      currentWeekSummary: currentWeekSummary,
+      previousWeeks: previousWeeks,
+      message: message ?? this.message,
+      isProcessing: isProcessing ?? this.isProcessing,
+    );
+  }
 }
 
 class WorkoutError extends WorkoutState {
@@ -260,6 +319,9 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
     on<CompleteDailyWorkoutEvent>(_onCompleteDailyWorkout);
     on<CopyWorkoutFromDateEvent>(_onCopyWorkoutFromDate);
     on<DeleteDailyWorkoutEvent>(_onDeleteDailyWorkout);
+    on<AddWorkoutRewardEvent>(_onAddReward);
+    on<UpdateWorkoutRewardEvent>(_onUpdateReward);
+    on<DeleteWorkoutRewardEvent>(_onDeleteReward);
   }
 
   Future<void> _emitLatest(Emitter<WorkoutState> emit,
@@ -281,6 +343,11 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
       }
     }
     final progressStats = WorkoutProgressStats.fromWorkouts(dailyWorkouts);
+    final rewards = await repository.fetchRewards();
+    final weekly = WeeklyPointsSummary.buildWeeklySummaries(
+      dailyWorkouts: dailyWorkouts,
+      logs: logs,
+    );
 
     emit(WorkoutLoaded(
       workouts: workouts,
@@ -292,8 +359,18 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
       dailyWorkouts: dailyWorkouts,
       todayWorkout: todayWorkout,
       progressStats: progressStats,
+      rewards: rewards,
+      currentWeekSummary: weekly.currentWeek,
+      previousWeeks: weekly.previousWeeks,
       message: message,
     ));
+  }
+
+  void _emitProcessing(Emitter<WorkoutState> emit) {
+    final cur = state;
+    if (cur is WorkoutLoaded) {
+      emit(cur.copyWith(isProcessing: true, message: ''));
+    }
   }
 
   Future<void> _onLoad(
@@ -437,6 +514,7 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
 
   Future<void> _onAddExerciseToWorkout(
       AddExerciseToWorkoutEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.addExerciseToDate(
         workoutDate: event.workoutDate,
@@ -459,6 +537,7 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
 
   Future<void> _onUpdateWorkoutDetail(
       UpdateWorkoutDetailEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.updateWorkoutDetail(
         detailId: event.detailId,
@@ -481,6 +560,7 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
 
   Future<void> _onDeleteWorkoutDetail(
       DeleteWorkoutDetailEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.deleteWorkoutDetail(
         detailId: event.detailId,
@@ -539,6 +619,48 @@ class WorkoutBloc extends Bloc<WorkoutEvent, WorkoutState> {
       await _syncWorkoutReminders();
     } catch (e) {
       emit(WorkoutError('Failed to delete workout: $e'));
+    }
+  }
+
+  Future<void> _onAddReward(
+      AddWorkoutRewardEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
+    try {
+      await repository.addReward(
+        title: event.title,
+        emoji: event.emoji,
+        targetPoints: event.targetPoints,
+      );
+      await _emitLatest(emit, message: 'Reward added');
+    } catch (e) {
+      emit(WorkoutError('Failed to add reward: $e'));
+    }
+  }
+
+  Future<void> _onUpdateReward(
+      UpdateWorkoutRewardEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
+    try {
+      await repository.updateReward(
+        id: event.id,
+        title: event.title,
+        emoji: event.emoji,
+        targetPoints: event.targetPoints,
+      );
+      await _emitLatest(emit, message: 'Reward updated');
+    } catch (e) {
+      emit(WorkoutError('Failed to update reward: $e'));
+    }
+  }
+
+  Future<void> _onDeleteReward(
+      DeleteWorkoutRewardEvent event, Emitter<WorkoutState> emit) async {
+    _emitProcessing(emit);
+    try {
+      await repository.deleteReward(event.id);
+      await _emitLatest(emit, message: 'Reward deleted');
+    } catch (e) {
+      emit(WorkoutError('Failed to delete reward: $e'));
     }
   }
 

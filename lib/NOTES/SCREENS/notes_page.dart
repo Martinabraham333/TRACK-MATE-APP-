@@ -183,68 +183,85 @@ class _NotesPageState extends State<NotesPage> {
                 }
                 final loaded = state as NoteLoaded;
                 final notes = loaded.filteredNotes;
-                if (notes.isEmpty) {
-                  final hasQuery = loaded.searchQuery.trim().isNotEmpty;
-                  return EmptyStateCard(
-                    icon: hasQuery
-                        ? Icons.search_off_rounded
-                        : Icons.sticky_note_2_outlined,
-                    title: hasQuery ? "No Matching Notes" : "No Notes Yet",
-                    subtitle: hasQuery
-                        ? "Try a different title or keyword."
-                        : "Tap Add Note below to jot down a quick idea or reminder.",
-                  );
-                }
-
-                if (AppResponsive.isTablet(width)) {
-                  return RefreshIndicator(
-                    color: colors.accent,
-                    onRefresh: () async {
-                      context.read<NoteBloc>().add(const LoadNotesEvent());
-                      await Future.delayed(const Duration(milliseconds: 350));
-                    },
-                    child: GridView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        AppResponsive.horizontalPadding(width),
-                        4,
-                        AppResponsive.horizontalPadding(width),
-                        92,
-                      ),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: 1.55,
-                      ),
-                      itemCount: notes.length,
-                      itemBuilder: (context, index) =>
-                          _buildNoteCard(context, notes[index], colors),
+                return Column(
+                  children: [
+                    AppProcessingBar(isProcessing: loaded.isProcessing),
+                    Expanded(
+                      child: notes.isEmpty
+                          ? EmptyStateCard(
+                              icon: loaded.searchQuery.trim().isNotEmpty
+                                  ? Icons.search_off_rounded
+                                  : Icons.sticky_note_2_outlined,
+                              title: loaded.searchQuery.trim().isNotEmpty
+                                  ? "No Matching Notes"
+                                  : "No Notes Yet",
+                              subtitle: loaded.searchQuery.trim().isNotEmpty
+                                  ? "Try a different title or keyword."
+                                  : "Tap Add Note below to jot down a quick idea or reminder.",
+                            )
+                          : AppResponsive.isTablet(width)
+                              ? RefreshIndicator(
+                                  color: colors.accent,
+                                  onRefresh: () async {
+                                    context
+                                        .read<NoteBloc>()
+                                        .add(const LoadNotesEvent());
+                                    await Future.delayed(
+                                      const Duration(milliseconds: 350),
+                                    );
+                                  },
+                                  child: GridView.builder(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: EdgeInsets.fromLTRB(
+                                      AppResponsive.horizontalPadding(width),
+                                      4,
+                                      AppResponsive.horizontalPadding(width),
+                                      92,
+                                    ),
+                                    gridDelegate:
+                                        const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 2,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio: 1.55,
+                                    ),
+                                    itemCount: notes.length,
+                                    itemBuilder: (context, index) =>
+                                        _buildNoteCard(
+                                            context, notes[index], colors),
+                                  ),
+                                )
+                              : RefreshIndicator(
+                                  color: colors.accent,
+                                  onRefresh: () async {
+                                    context
+                                        .read<NoteBloc>()
+                                        .add(const LoadNotesEvent());
+                                    await Future.delayed(
+                                      const Duration(milliseconds: 350),
+                                    );
+                                  },
+                                  child: ListView.builder(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: EdgeInsets.fromLTRB(
+                                      AppResponsive.horizontalPadding(width),
+                                      4,
+                                      AppResponsive.horizontalPadding(width),
+                                      92,
+                                    ),
+                                    itemCount: notes.length,
+                                    itemBuilder: (context, index) => Padding(
+                                      padding:
+                                          const EdgeInsets.only(bottom: 12),
+                                      child: _buildNoteCard(
+                                          context, notes[index], colors),
+                                    ),
+                                  ),
+                                ),
                     ),
-                  );
-                }
-
-                return RefreshIndicator(
-                  color: colors.accent,
-                  onRefresh: () async {
-                    context.read<NoteBloc>().add(const LoadNotesEvent());
-                    await Future.delayed(const Duration(milliseconds: 350));
-                  },
-                  child: ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      AppResponsive.horizontalPadding(width),
-                      4,
-                      AppResponsive.horizontalPadding(width),
-                      92,
-                    ),
-                    itemCount: notes.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _buildNoteCard(context, notes[index], colors),
-                    ),
-                  ),
+                  ],
                 );
               },
             ),

@@ -364,7 +364,14 @@ class _RemindersPageState extends State<RemindersPage>
               child: _buildViewSwitcher(colors),
             ),
             Expanded(
-              child: BlocBuilder<ReminderBloc, ReminderState>(
+              child: BlocConsumer<ReminderBloc, ReminderState>(
+                listener: (context, state) {
+                  if (state is ReminderLoaded && state.message.isNotEmpty) {
+                    showActionSnackBar(context, state.message);
+                  } else if (state is ReminderError) {
+                    showActionSnackBar(context, state.message, isError: true);
+                  }
+                },
                 builder: (context, state) {
                   if (state is ReminderInitial || state is ReminderLoading) {
                     return const AppShimmerList();
@@ -380,30 +387,37 @@ class _RemindersPageState extends State<RemindersPage>
                   final loaded = state as ReminderLoaded;
                   final now = DateTime.now();
 
-                  return RefreshIndicator(
-                    color: colors.accent,
-                    onRefresh: () async {
-                      context
-                          .read<ReminderBloc>()
-                          .add(const LoadRemindersEvent());
-                      await _refreshPermissionStatus();
-                    },
-                    child: _viewMode == _CalendarViewMode.calendar
-                        ? _buildCalendarBody(
-                            context: context,
-                            loaded: loaded,
-                            colors: colors,
-                            hPad: hPad,
-                            now: now,
-                          )
-                        : _buildListBody(
-                            context: context,
-                            loaded: loaded,
-                            colors: colors,
-                            width: width,
-                            hPad: hPad,
-                            now: now,
-                          ),
+                  return Column(
+                    children: [
+                      AppProcessingBar(isProcessing: loaded.isProcessing),
+                      Expanded(
+                        child: RefreshIndicator(
+                          color: colors.accent,
+                          onRefresh: () async {
+                            context
+                                .read<ReminderBloc>()
+                                .add(const LoadRemindersEvent());
+                            await _refreshPermissionStatus();
+                          },
+                          child: _viewMode == _CalendarViewMode.calendar
+                              ? _buildCalendarBody(
+                                  context: context,
+                                  loaded: loaded,
+                                  colors: colors,
+                                  hPad: hPad,
+                                  now: now,
+                                )
+                              : _buildListBody(
+                                  context: context,
+                                  loaded: loaded,
+                                  colors: colors,
+                                  width: width,
+                                  hPad: hPad,
+                                  now: now,
+                                ),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),

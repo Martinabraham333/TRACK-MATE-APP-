@@ -138,10 +138,19 @@ class _BudgetPageState extends State<BudgetPage> {
 
     return BlocListener<BudgetBloc, BudgetState>(
       listener: (context, state) {
-        if (state is BudgetLoaded) {
-          _categoryController.clear();
-          _budgetController.clear();
-        }
+        state.whenOrNull(
+          loaded: (msg, _, __) {
+            _categoryController.clear();
+            _budgetController.clear();
+            final m = msg.toString().trim();
+            if (m.isNotEmpty) {
+              showActionSnackBar(context, m);
+            }
+          },
+          error: (msg) {
+            showActionSnackBar(context, msg.toString(), isError: true);
+          },
+        );
       },
       child: Scaffold(
         backgroundColor: colors.background,

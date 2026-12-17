@@ -117,12 +117,24 @@ class _CreateCategoryState extends State<CreateCategory> {
                   child: ResponsiveBody(
                     child: BlocListener<CategoryBloc, CategoryState>(
                     listener: (context, state) {
-                      if (state is Loaded && state.msg.isNotEmpty) {
-                        _categoryController.clear();
-                        _searchController.clear();
-                        BlocProvider.of<CategoryBloc>(context)
-                            .add(const FetchCategory());
-                      }
+                      state.whenOrNull(
+                        loaded: (_, msg) {
+                          if (msg.trim().isNotEmpty) {
+                            showActionSnackBar(context, msg);
+                            _categoryController.clear();
+                            _searchController.clear();
+                            BlocProvider.of<CategoryBloc>(context)
+                                .add(const FetchCategory());
+                          }
+                        },
+                        error: (msg) {
+                          showActionSnackBar(
+                            context,
+                            msg.toString(),
+                            isError: true,
+                          );
+                        },
+                      );
                     },
                     child: BlocBuilder<CategoryBloc, CategoryState>(
                       builder: (context, state) {

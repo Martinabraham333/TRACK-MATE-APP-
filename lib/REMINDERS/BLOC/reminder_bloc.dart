@@ -82,13 +82,25 @@ class ReminderLoaded extends ReminderState {
   final List<ReminderModel> filteredReminders;
   final String searchQuery;
   final String message;
+  final bool isProcessing;
 
   const ReminderLoaded({
     required this.allReminders,
     required this.filteredReminders,
     this.searchQuery = '',
     this.message = '',
+    this.isProcessing = false,
   });
+
+  ReminderLoaded copyWith({bool? isProcessing, String? message}) {
+    return ReminderLoaded(
+      allReminders: allReminders,
+      filteredReminders: filteredReminders,
+      searchQuery: searchQuery,
+      message: message ?? this.message,
+      isProcessing: isProcessing ?? this.isProcessing,
+    );
+  }
 
   List<ReminderModel> get upcomingReminders {
     final now = DateTime.now();
@@ -163,10 +175,18 @@ class ReminderBloc extends Bloc<ReminderEvent, ReminderState> {
     }
   }
 
+  void _emitProcessing(Emitter<ReminderState> emit) {
+    final cur = state;
+    if (cur is ReminderLoaded) {
+      emit(cur.copyWith(isProcessing: true, message: ''));
+    }
+  }
+
   Future<void> _onAdd(
     AddReminderEvent event,
     Emitter<ReminderState> emit,
   ) async {
+    _emitProcessing(emit);
     try {
       final id = await repository.addReminder(
         title: event.title,
@@ -188,6 +208,7 @@ class ReminderBloc extends Bloc<ReminderEvent, ReminderState> {
     UpdateReminderEvent event,
     Emitter<ReminderState> emit,
   ) async {
+    _emitProcessing(emit);
     try {
       await repository.updateReminder(
         id: event.id,
@@ -211,6 +232,7 @@ class ReminderBloc extends Bloc<ReminderEvent, ReminderState> {
     ToggleReminderCompleteEvent event,
     Emitter<ReminderState> emit,
   ) async {
+    _emitProcessing(emit);
     try {
       await repository.setCompleted(
         id: event.id,
@@ -239,6 +261,7 @@ class ReminderBloc extends Bloc<ReminderEvent, ReminderState> {
     DeleteReminderEvent event,
     Emitter<ReminderState> emit,
   ) async {
+    _emitProcessing(emit);
     try {
       await repository.deleteReminder(event.id);
       await NotificationService.instance.cancelPersonalReminder(event.id);

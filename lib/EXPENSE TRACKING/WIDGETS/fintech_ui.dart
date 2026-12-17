@@ -467,3 +467,65 @@ class AppShimmerList extends StatelessWidget {
     );
   }
 }
+
+void showActionSnackBar(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+}) {
+  final trimmed = message.trim();
+  if (trimmed.isEmpty) return;
+  final colors = context.appColors;
+  final badgeColor = isError ? colors.danger : colors.accent;
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: colors.surfaceElevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: badgeColor.withValues(alpha: 0.5)),
+        ),
+        duration: const Duration(seconds: 2),
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+              color: badgeColor,
+              size: 19,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                trimmed,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
+class AppProcessingBar extends StatelessWidget {
+  final bool isProcessing;
+
+  const AppProcessingBar({super.key, required this.isProcessing});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isProcessing) return const SizedBox.shrink();
+    final colors = context.appColors;
+    return LinearProgressIndicator(
+      minHeight: 3,
+      color: colors.accent,
+      backgroundColor: colors.accent.withValues(alpha: 0.16),
+    );
+  }
+}

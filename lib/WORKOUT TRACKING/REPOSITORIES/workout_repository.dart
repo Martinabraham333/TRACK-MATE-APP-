@@ -1,5 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:track_mate/DATABASE.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_model.dart';
+import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_rewards_models.dart';
 import 'package:track_mate/WORKOUT%20TRACKING/MODELS/workout_tracker_models.dart';
 
 class WorkoutRepository {
@@ -489,5 +491,100 @@ class WorkoutRepository {
       batch.delete(doc.reference);
     }
     await batch.commit();
+  }
+
+  Future<List<WorkoutRewardItem>> fetchRewards() async {
+    final snap = await _db.collection('workout_rewards').get();
+    if (snap.docs.isEmpty) {
+      final countersSnap = await _db.userDoc
+          .collection('_meta')
+          .doc('counters')
+          .get();
+      final alreadySeeded =
+          (countersSnap.data()?['workout_rewards'] as num?)?.toInt() != null;
+      if (!alreadySeeded) {
+        await _seedDefaultRewards();
+        final seededSnap = await _db.collection('workout_rewards').get();
+        return _parseAndSortRewards(seededSnap.docs);
+      }
+      return [];
+    }
+    return _parseAndSortRewards(snap.docs);
+  }
+
+  List<WorkoutRewardItem> _parseAndSortRewards(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final items =
+        docs.map((d) => WorkoutRewardItem.fromMap(d.data())).toList();
+    items.sort((a, b) {
+      final cmp = a.targetPoints.compareTo(b.targetPoints);
+      if (cmp != 0) return cmp;
+      return a.id.compareTo(b.id);
+    });
+    return items;
+  }
+
+  Future<void> _seedDefaultRewards() async {
+    final nowIso = DateTime.now().toIso8601String();
+    const defaults = <(String, String, int)>[
+      ('Eat my favourite food', '🍕', 100),
+      ('Watch a movie', '🎬', 200),
+      ('Buy something I like', '🛍️', 300),
+    ];
+    final batch = _db.firestore.batch();
+    for (int i = 0; i < defaults.length; i++) {
+      final id = i + 1;
+      batch.set(_db.collection('workout_rewards').doc(id.toString()), {
+        'id': id,
+        'title': defaults[i].$1,
+        'emoji': defaults[i].$2,
+        'target_points': defaults[i].$3,
+        'created_at': nowIso,
+        'updated_at': nowIso,
+      });
+    }
+    batch.set(
+      _db.userDoc.collection('_meta').doc('counters'),
+      {'workout_rewards': defaults.length},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
+  Future<int> addReward({
+    required String title,
+    required String emoji,
+    required int targetPoints,
+  }) async {
+    final id = await _db.nextId('workout_rewards');
+    final nowIso = DateTime.now().toIso8601String();
+    await _db.collection('workout_rewards').doc(id.toString()).set({
+      'id': id,
+      'title': title.trim(),
+      'emoji': emoji.trim().isEmpty ? '🏆' : emoji.trim(),
+      'target_points': targetPoints.clamp(1, 100000),
+      'created_at': nowIso,
+      'updated_at': nowIso,
+    });
+    return id;
+  }
+
+  Future<void> updateReward({
+    required int id,
+    required String title,
+    required String emoji,
+    required int targetPoints,
+  }) async {
+    await _db.collection('workout_rewards').doc(id.toString()).update({
+      'title': title.trim(),
+      'emoji': emoji.trim().isEmpty ? '🏆' : emoji.trim(),
+      'target_points': targetPoints.clamp(1, 100000),
+      'updated_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> deleteReward(int id) async {
+    await _db.collection('workout_rewards').doc(id.toString()).delete();
   }
 }

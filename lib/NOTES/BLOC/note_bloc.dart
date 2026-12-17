@@ -57,13 +57,25 @@ class NoteLoaded extends NoteState {
   final List<NoteModel> filteredNotes;
   final String searchQuery;
   final String message;
+  final bool isProcessing;
 
   const NoteLoaded({
     required this.allNotes,
     required this.filteredNotes,
     this.searchQuery = '',
     this.message = '',
+    this.isProcessing = false,
   });
+
+  NoteLoaded copyWith({bool? isProcessing, String? message}) {
+    return NoteLoaded(
+      allNotes: allNotes,
+      filteredNotes: filteredNotes,
+      searchQuery: searchQuery,
+      message: message ?? this.message,
+      isProcessing: isProcessing ?? this.isProcessing,
+    );
+  }
 }
 
 class NoteError extends NoteState {
@@ -113,7 +125,15 @@ class NoteBloc extends Bloc<NoteEvent, NoteState> {
     }
   }
 
+  void _emitProcessing(Emitter<NoteState> emit) {
+    final cur = state;
+    if (cur is NoteLoaded) {
+      emit(cur.copyWith(isProcessing: true, message: ''));
+    }
+  }
+
   Future<void> _onAdd(AddNoteEvent event, Emitter<NoteState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.addNote(title: event.title, content: event.content);
       await _emitLatest(emit, message: 'Note saved');
@@ -124,6 +144,7 @@ class NoteBloc extends Bloc<NoteEvent, NoteState> {
   }
 
   Future<void> _onUpdate(UpdateNoteEvent event, Emitter<NoteState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.updateNote(
         id: event.id,
@@ -138,6 +159,7 @@ class NoteBloc extends Bloc<NoteEvent, NoteState> {
   }
 
   Future<void> _onDelete(DeleteNoteEvent event, Emitter<NoteState> emit) async {
+    _emitProcessing(emit);
     try {
       await repository.deleteNote(event.id);
       await _emitLatest(emit, message: 'Note deleted');

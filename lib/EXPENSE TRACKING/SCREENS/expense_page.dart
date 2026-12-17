@@ -561,17 +561,26 @@ class _ExpensePageState extends State<ExpensePage> {
 
     return BlocListener<ExpenseBloc, ExpenseState>(
       listener: (context, state) {
-        if (state is ExpenseLoaded) {
-          _titleController.clear();
-          _categoryController.clear();
-          _dateController.clear();
-          _expenseController.clear();
-          _noteController.clear();
-          if (_syncBudgetOnNextLoad) {
-            _syncBudgetOnNextLoad = false;
-            context.read<BudgetBloc>().add(const BudgetEvent.fetchBudget());
-          }
-        }
+        state.whenOrNull(
+          loaded: (msg, _, __, ___, ____, _____, ______, _______, ________) {
+            _titleController.clear();
+            _categoryController.clear();
+            _dateController.clear();
+            _expenseController.clear();
+            _noteController.clear();
+            if (_syncBudgetOnNextLoad) {
+              _syncBudgetOnNextLoad = false;
+              context.read<BudgetBloc>().add(const BudgetEvent.fetchBudget());
+            }
+            final m = msg.toString().trim();
+            if (m.isNotEmpty) {
+              showActionSnackBar(context, m);
+            }
+          },
+          error: (msg) {
+            showActionSnackBar(context, msg.toString(), isError: true);
+          },
+        );
       },
       child: widget.embedded
           ? Stack(
