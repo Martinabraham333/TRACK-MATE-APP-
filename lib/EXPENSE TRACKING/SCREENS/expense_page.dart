@@ -132,11 +132,9 @@ class _ExpensePageState extends State<ExpensePage> {
                 );
               }
             }
-            return SizedBox(
+            return const SizedBox(
               height: 180,
-              child: Center(
-                child: CircularProgressIndicator(color: colors.accent),
-              ),
+              child: AppShimmerList(showHeaderCard: false, itemCount: 2),
             );
           },
         );
@@ -598,15 +596,11 @@ class _ExpensePageState extends State<ExpensePage> {
                           ExpensedataModified,
                           eachDayTotalExpense,
                         ),
-                        loading: () => Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
-                        ),
-                        error: (msg) => Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
+                        loading: () => const AppShimmerList(),
+                        error: (msg) => EmptyStateCard(
+                          icon: Icons.error_outline_rounded,
+                          title: "Unable to Load Expenses",
+                          subtitle: msg.toString(),
                         ),
                       );
                     },
@@ -663,15 +657,11 @@ class _ExpensePageState extends State<ExpensePage> {
                             ExpensedataModified,
                             eachDayTotalExpense,
                           ),
-                          loading: () => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
-                          ),
-                          error: (msg) => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
+                          loading: () => const AppShimmerList(),
+                          error: (msg) => EmptyStateCard(
+                            icon: Icons.error_outline_rounded,
+                            title: "Unable to Load Expenses",
+                            subtitle: msg.toString(),
                           ),
                         );
                       },
@@ -716,19 +706,26 @@ class _ExpensePageState extends State<ExpensePage> {
             subtitle: "Record spending with category, date, and optional note",
           ),
           CustomTextField(
-            controller: _titleController,
-            hintText: "Expense Title (Optional)",
-            widthSize: double.infinity,
-            icon: Icons.title_rounded,
-          ),
-          const SizedBox(height: 14),
-          CustomTextField(
             readonly: true,
             controller: _categoryController,
             hintText: "Select Category",
             widthSize: double.infinity,
             icon: Icons.category_outlined,
             ontap: () {
+              final catState = context.read<CategoryBloc>().state;
+              if (catState is Loaded) {
+                showCategoryPickerSheet(
+                  context: context,
+                  title: "Select Category",
+                  dataList: catState.category,
+                  selectedCategory: _categoryController.text,
+                  onSelected: (value) {
+                    _categoryController.text = value.val2;
+                    categoryId = value.val1;
+                  },
+                );
+                return;
+              }
               showDialog(
                 context: context,
                 builder: (context) {
@@ -738,6 +735,7 @@ class _ExpensePageState extends State<ExpensePage> {
                         return CustomAlertBox(
                           title: "Select Category",
                           DataList: state.category,
+                          selectedCategory: _categoryController.text,
                           ontap: (value) {
                             _categoryController.text = value.val2;
                             categoryId = value.val1;
@@ -746,12 +744,11 @@ class _ExpensePageState extends State<ExpensePage> {
                       } else {
                         return AlertDialog(
                           backgroundColor: colors.surface,
-                          content: SizedBox(
-                            height: 60,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: colors.accent,
-                              ),
+                          content: const SizedBox(
+                            height: 120,
+                            child: AppShimmerList(
+                              showHeaderCard: false,
+                              itemCount: 2,
                             ),
                           ),
                         );
@@ -1113,8 +1110,15 @@ class _ExpensePageState extends State<ExpensePage> {
                       ? "Tap Add Expense below to log your first transaction for this period."
                       : "Try a different category name or note keyword.",
                 )
-              : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
+              : RefreshIndicator(
+                  color: colors.accent,
+                  onRefresh: () async {
+                    _applyDateFilter();
+                    await Future.delayed(const Duration(milliseconds: 350));
+                  },
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
                     width * 0.04,
                     4,
                     width * 0.04,
@@ -1304,6 +1308,7 @@ class _ExpensePageState extends State<ExpensePage> {
                       ],
                     );
                   },
+                ),
                 ),
         ),
       ],

@@ -161,9 +161,7 @@ class _IncomePageState extends State<IncomePage> {
         },
         builder: (context, state) {
           if (state is IncomeLoading || state is IncomeInitial) {
-            return Center(
-              child: CircularProgressIndicator(color: colors.accent),
-            );
+            return const AppShimmerList();
           }
           if (state is IncomeError) {
             return Center(

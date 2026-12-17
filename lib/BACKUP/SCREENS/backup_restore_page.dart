@@ -421,7 +421,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         ),
       ),
       body: _loading
-          ? Center(child: CircularProgressIndicator(color: colors.accent))
+          ? const AppShimmerList(showHeaderCard: false, itemCount: 5)
           : ResponsiveBody(
               child: Stack(
                 children: [

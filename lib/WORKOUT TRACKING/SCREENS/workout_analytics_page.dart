@@ -57,9 +57,7 @@ class _WorkoutAnalyticsPageState extends State<WorkoutAnalyticsPage> {
       body: BlocBuilder<WorkoutBloc, WorkoutState>(
         builder: (context, state) {
           if (state is WorkoutLoading || state is WorkoutInitial) {
-            return Center(
-              child: CircularProgressIndicator(color: colors.accent),
-            );
+            return const AppShimmerList();
           }
           if (state is WorkoutError) {
             return EmptyStateCard(

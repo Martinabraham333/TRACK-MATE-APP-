@@ -107,15 +107,11 @@ class _Home_PageState extends State<Home_Page> {
                           averageExpense,
                           predictedExpense,
                         ),
-                        loading: () => Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
-                        ),
-                        error: (msg) => Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
+                        loading: () => const AppShimmerList(),
+                        error: (msg) => EmptyStateCard(
+                          icon: Icons.error_outline_rounded,
+                          title: "Unable to Load Overview",
+                          subtitle: msg.toString(),
                         ),
                       );
                     },
@@ -151,9 +147,29 @@ class _Home_PageState extends State<Home_Page> {
           dateStr.substring(7, 11) == yearVar;
     }).take(5).toList();
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(width * 0.04, 16, width * 0.04, 28),
-      child: Column(
+    return RefreshIndicator(
+      color: colors.accent,
+      onRefresh: () async {
+        final selectedMonth = _monthController.text.isEmpty
+            ? DateFormat('MMM').format(DateTime.now())
+            : monthVar.toString();
+        final selectedYear = _yearController.text.isEmpty
+            ? DateFormat('yyyy').format(DateTime.now())
+            : yearVar.toString();
+        context.read<ExpenseBloc>().add(
+              ExpenseEvent.fetchExpense(
+                selectedMonth,
+                selectedYear,
+                DateFormat('MMM dd yyyy').format(DateTime.now()),
+                false,
+              ),
+            );
+        await Future.delayed(const Duration(milliseconds: 350));
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(width * 0.04, 16, width * 0.04, 28),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FintechCard(
@@ -466,6 +482,7 @@ class _Home_PageState extends State<Home_Page> {
             ),
           const SizedBox(height: 20),
         ],
+      ),
       ),
     );
   }

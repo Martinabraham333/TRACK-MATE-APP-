@@ -367,9 +367,7 @@ class _RemindersPageState extends State<RemindersPage>
               child: BlocBuilder<ReminderBloc, ReminderState>(
                 builder: (context, state) {
                   if (state is ReminderInitial || state is ReminderLoading) {
-                    return Center(
-                      child: CircularProgressIndicator(color: colors.accent),
-                    );
+                    return const AppShimmerList();
                   }
                   if (state is ReminderError) {
                     return EmptyStateCard(
@@ -382,23 +380,30 @@ class _RemindersPageState extends State<RemindersPage>
                   final loaded = state as ReminderLoaded;
                   final now = DateTime.now();
 
-                  if (_viewMode == _CalendarViewMode.calendar) {
-                    return _buildCalendarBody(
-                      context: context,
-                      loaded: loaded,
-                      colors: colors,
-                      hPad: hPad,
-                      now: now,
-                    );
-                  }
-
-                  return _buildListBody(
-                    context: context,
-                    loaded: loaded,
-                    colors: colors,
-                    width: width,
-                    hPad: hPad,
-                    now: now,
+                  return RefreshIndicator(
+                    color: colors.accent,
+                    onRefresh: () async {
+                      context
+                          .read<ReminderBloc>()
+                          .add(const LoadRemindersEvent());
+                      await _refreshPermissionStatus();
+                    },
+                    child: _viewMode == _CalendarViewMode.calendar
+                        ? _buildCalendarBody(
+                            context: context,
+                            loaded: loaded,
+                            colors: colors,
+                            hPad: hPad,
+                            now: now,
+                          )
+                        : _buildListBody(
+                            context: context,
+                            loaded: loaded,
+                            colors: colors,
+                            width: width,
+                            hPad: hPad,
+                            now: now,
+                          ),
                   );
                 },
               ),

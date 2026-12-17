@@ -4,12 +4,14 @@ import 'package:track_mate/EXPENSE%20TRACKING/MODELS/category_model.dart';
 class CategoryRepository {
   final _db = FirebaseDatabaseService.instance;
 
-  Future<void> addCategory(dynamic categoryName) async {
+  Future<CategoryModel> addCategory(dynamic categoryName) async {
+    final trimmed = categoryName.toString().trim();
     final id = await _db.nextId('CATEGORY');
     await _db.collection('CATEGORY').doc(id.toString()).set({
       'CATEG_ID': id,
-      'CATEG_NAME': categoryName.toString(),
+      'CATEG_NAME': trimmed,
     });
+    return CategoryModel(val1: id.toString(), val2: trimmed);
   }
 
   Future<List<CategoryModel>> fetchCategory() async {

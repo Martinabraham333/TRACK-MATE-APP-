@@ -319,3 +319,151 @@ class EmptyStateCard extends StatelessWidget {
     );
   }
 }
+
+class AppShimmer extends StatefulWidget {
+  final Widget child;
+
+  const AppShimmer({super.key, required this.child});
+
+  @override
+  State<AppShimmer> createState() => _AppShimmerState();
+}
+
+class _AppShimmerState extends State<AppShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1250),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final baseColor = colors.surfaceElevated;
+    final highlightColor = colors.border.withValues(alpha: 0.7);
+
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final slide = _controller.value * 2.0 - 1.0;
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) {
+            return LinearGradient(
+              begin: Alignment(-1.0 + slide, -0.2),
+              end: Alignment(1.0 + slide, 0.2),
+              colors: [baseColor, highlightColor, baseColor],
+              stops: const [0.15, 0.5, 0.85],
+            ).createShader(bounds);
+          },
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+class AppShimmerBox extends StatelessWidget {
+  final double? width;
+  final double height;
+  final double borderRadius;
+
+  const AppShimmerBox({
+    super.key,
+    this.width,
+    this.height = 16,
+    this.borderRadius = 10,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
+    );
+  }
+}
+
+class AppShimmerList extends StatelessWidget {
+  final int itemCount;
+  final bool showHeaderCard;
+  final EdgeInsetsGeometry? padding;
+
+  const AppShimmerList({
+    super.key,
+    this.itemCount = 5,
+    this.showHeaderCard = true,
+    this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = AppResponsive.horizontalPadding(width);
+
+    return AppShimmer(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: padding ?? EdgeInsets.fromLTRB(hPad, 12, hPad, 24),
+        children: [
+          if (showHeaderCard) ...[
+            const AppShimmerBox(
+              width: double.infinity,
+              height: 112,
+              borderRadius: 18,
+            ),
+            const SizedBox(height: 16),
+          ],
+          for (int i = 0; i < itemCount; i++) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: context.appColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.appColors.border.withValues(alpha: 0.4),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  AppShimmerBox(width: 42, height: 42, borderRadius: 12),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppShimmerBox(width: 140, height: 14),
+                        SizedBox(height: 8),
+                        AppShimmerBox(width: 92, height: 11),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  AppShimmerBox(width: 56, height: 16),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+}

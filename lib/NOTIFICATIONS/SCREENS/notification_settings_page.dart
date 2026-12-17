@@ -154,7 +154,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>
         ),
       ),
       body: _loading
-          ? Center(child: CircularProgressIndicator(color: colors.accent))
+          ? const AppShimmerList(showHeaderCard: false, itemCount: 6)
           : ResponsiveBody(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(

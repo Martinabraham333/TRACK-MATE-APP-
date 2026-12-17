@@ -74,9 +74,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
           },
           builder: (context, state) {
             if (state is WorkoutLoading || state is WorkoutInitial) {
-              return Center(
-                child: CircularProgressIndicator(color: colors.accent),
-              );
+              return const AppShimmerList();
             }
             if (state is WorkoutError) {
               return Center(
@@ -124,9 +122,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
         : details.fold<double>(0.0, (s, d) => s + d.progressRatio) /
             details.length;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 28),
-      child: Column(
+    return RefreshIndicator(
+      color: colors.accent,
+      onRefresh: () async {
+        context.read<WorkoutBloc>().add(const LoadWorkoutsEvent());
+        await Future.delayed(const Duration(milliseconds: 350));
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 28),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FintechCard(
@@ -281,6 +286,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

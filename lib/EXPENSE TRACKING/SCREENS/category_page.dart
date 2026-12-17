@@ -131,20 +131,12 @@ class _CreateCategoryState extends State<CreateCategory> {
                             CategoryList = category;
                             return _buildCreateCategoryUi(context, category);
                           },
-                          loading: () => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
-                          ),
-                          initial: () => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
-                          ),
-                          error: (msg) => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
+                          loading: () => const AppShimmerList(),
+                          initial: () => const AppShimmerList(),
+                          error: (msg) => EmptyStateCard(
+                            icon: Icons.error_outline_rounded,
+                            title: "Unable to Load Categories",
+                            subtitle: msg.toString(),
                           ),
                         );
                       },

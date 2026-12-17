@@ -172,9 +172,7 @@ class _NotesPageState extends State<NotesPage> {
             child: BlocBuilder<NoteBloc, NoteState>(
               builder: (context, state) {
                 if (state is NoteLoading || state is NoteInitial) {
-                  return Center(
-                    child: CircularProgressIndicator(color: colors.accent),
-                  );
+                  return const AppShimmerList();
                 }
                 if (state is NoteError) {
                   return EmptyStateCard(
@@ -199,37 +197,53 @@ class _NotesPageState extends State<NotesPage> {
                 }
 
                 if (AppResponsive.isTablet(width)) {
-                  return GridView.builder(
+                  return RefreshIndicator(
+                    color: colors.accent,
+                    onRefresh: () async {
+                      context.read<NoteBloc>().add(const LoadNotesEvent());
+                      await Future.delayed(const Duration(milliseconds: 350));
+                    },
+                    child: GridView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        AppResponsive.horizontalPadding(width),
+                        4,
+                        AppResponsive.horizontalPadding(width),
+                        92,
+                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 1.55,
+                      ),
+                      itemCount: notes.length,
+                      itemBuilder: (context, index) =>
+                          _buildNoteCard(context, notes[index], colors),
+                    ),
+                  );
+                }
+
+                return RefreshIndicator(
+                  color: colors.accent,
+                  onRefresh: () async {
+                    context.read<NoteBloc>().add(const LoadNotesEvent());
+                    await Future.delayed(const Duration(milliseconds: 350));
+                  },
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
                       AppResponsive.horizontalPadding(width),
                       4,
                       AppResponsive.horizontalPadding(width),
                       92,
                     ),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.55,
-                    ),
                     itemCount: notes.length,
-                    itemBuilder: (context, index) =>
-                        _buildNoteCard(context, notes[index], colors),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    AppResponsive.horizontalPadding(width),
-                    4,
-                    AppResponsive.horizontalPadding(width),
-                    92,
-                  ),
-                  itemCount: notes.length,
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _buildNoteCard(context, notes[index], colors),
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildNoteCard(context, notes[index], colors),
+                    ),
                   ),
                 );
               },

@@ -89,9 +89,7 @@ class _AccountsPageState extends State<AccountsPage> {
         },
         builder: (context, state) {
           if (state is AccountLoading || state is AccountInitial) {
-            return Center(
-              child: CircularProgressIndicator(color: balanceColor),
-            );
+            return const AppShimmerList();
           }
           if (state is! AccountLoaded) {
             return const SizedBox.shrink();

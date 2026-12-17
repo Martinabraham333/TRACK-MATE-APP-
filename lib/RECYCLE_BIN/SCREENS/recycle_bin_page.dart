@@ -189,11 +189,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                   ),
                   Expanded(
                     child: switch (state) {
-                      RecycleBinLoading() || RecycleBinInitial() => Center(
-                          child: CircularProgressIndicator(
-                            color: colors.accent,
-                          ),
-                        ),
+                      RecycleBinLoading() || RecycleBinInitial() =>
+                        const AppShimmerList(),
                       RecycleBinError(:final message) => Center(
                           child: Padding(
                             padding: EdgeInsets.all(hPad),
@@ -214,8 +211,19 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                                     'Deleted expenses, income, notes, and reminders appear here so you can restore them anytime.',
                               ),
                             )
-                          : ListView.separated(
-                              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 24),
+                          : RefreshIndicator(
+                              color: colors.accent,
+                              onRefresh: () async {
+                                context
+                                    .read<RecycleBinBloc>()
+                                    .add(const LoadRecycleBinEvent());
+                                await Future.delayed(
+                                  const Duration(milliseconds: 350),
+                                );
+                              },
+                              child: ListView.separated(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 24),
                               itemCount: items.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 10),
@@ -402,6 +410,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                                   ),
                                 );
                               },
+                            ),
                             ),
                     },
                   ),

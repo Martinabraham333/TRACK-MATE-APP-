@@ -289,7 +289,7 @@ class _MonthlyExpenseCalendarPageState
         child: SafeArea(
           child: ResponsiveBody(
             child: _loading
-                ? Center(child: CircularProgressIndicator(color: colors.accent))
+                ? const AppShimmerList()
                 : _error != null
                     ? Center(
                         child: Padding(

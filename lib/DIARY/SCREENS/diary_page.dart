@@ -296,9 +296,7 @@ class _DiaryPageState extends State<DiaryPage> {
         if (state is DiaryInitial) {
           return Scaffold(
             backgroundColor: colors.background,
-            body: Center(
-              child: CircularProgressIndicator(color: colors.accent),
-            ),
+            body: const SafeArea(child: AppShimmerList()),
           );
         }
 

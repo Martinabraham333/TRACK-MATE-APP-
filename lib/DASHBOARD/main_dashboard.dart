@@ -43,6 +43,7 @@ class _MainDashboardState extends State<MainDashboard>
     with WidgetsBindingObserver {
   double _todayExpense = 0.0;
   bool _hasTodayDiary = false;
+  bool _diaryLoaded = false;
   Timer? _clockRefreshTimer;
 
   @override
@@ -120,6 +121,7 @@ class _MainDashboardState extends State<MainDashboard>
     if (mounted) {
       setState(() {
         _hasTodayDiary = diaryWritten;
+        _diaryLoaded = true;
       });
     }
   }
@@ -148,6 +150,12 @@ class _MainDashboardState extends State<MainDashboard>
     final hPad = AppResponsive.horizontalPadding(size.width);
     final now = DateTime.now();
     final todayKey = WorkoutAnalytics.formatKey(now);
+    final bool isExpenseLoaded = context.watch<ExpenseBloc>().state.maybeWhen(
+          loaded: (_, __, ___, ____, _____, ______, _______, ________,
+                  _________) =>
+              true,
+          orElse: () => false,
+        );
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -283,7 +291,9 @@ class _MainDashboardState extends State<MainDashboard>
                         BlocBuilder<WorkoutBloc, WorkoutState>(
                           builder: (context, workoutState) {
                             int todaySessions = 0;
-                            String workoutLabel = "Pending";
+                            final bool isWorkoutLoaded =
+                                workoutState is WorkoutLoaded;
+                            String workoutLabel = "";
                             Color workoutColor = colors.warning;
 
                             if (workoutState is WorkoutLoaded) {
@@ -360,6 +370,7 @@ class _MainDashboardState extends State<MainDashboard>
                                           value:
                                               "₹${_todayExpense.toStringAsFixed(0)}",
                                           color: colors.accentCyan,
+                                          isLoading: !isExpenseLoaded,
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -369,6 +380,7 @@ class _MainDashboardState extends State<MainDashboard>
                                           label: "Workout",
                                           value: workoutLabel,
                                           color: workoutColor,
+                                          isLoading: !isWorkoutLoaded,
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -382,6 +394,7 @@ class _MainDashboardState extends State<MainDashboard>
                                           color: _hasTodayDiary
                                               ? colors.accent
                                               : colors.textSecondary,
+                                          isLoading: !_diaryLoaded,
                                         ),
                                       ),
                                     ],
@@ -425,9 +438,19 @@ class _MainDashboardState extends State<MainDashboard>
                     ),
                   );
 
-                  return compactHeight
-                      ? SingleChildScrollView(child: content)
-                      : content;
+                  return RefreshIndicator(
+                    color: colors.accent,
+                    onRefresh: _refreshSummaries,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: content,
+                      ),
+                    ),
+                  );
                 },
               ),
             ),
@@ -452,54 +475,66 @@ class _MainDashboardState extends State<MainDashboard>
     final row1 = Row(
       children: [
         Expanded(
-          child: _DashboardGridCard(
-            title: "Expense Tracker",
-            description: "Daily spending & budgets.",
-            badge: "Today ₹${_todayExpense.toStringAsFixed(0)}",
-            icon: Icons.account_balance_wallet_rounded,
-            accentColor: expenseColor,
-            trailingAction: Material(
-              color: expenseColor.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () =>
-                    _navigateTo(const ExpensePage(openAddOnStart: true)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.add_rounded,
-                        size: 13,
-                        color: expenseColor,
+          child: BlocBuilder<ExpenseBloc, ExpenseState>(
+            builder: (context, expState) {
+              final bool expLoaded = expState.maybeWhen(
+                loaded: (_, __, ___, ____, _____, ______, _______, ________,
+                        _________) =>
+                    true,
+                orElse: () => false,
+              );
+              return _DashboardGridCard(
+                title: "Expense Tracker",
+                description: "Daily spending & budgets.",
+                badge: "Today ₹${_todayExpense.toStringAsFixed(0)}",
+                isBadgeLoading: !expLoaded,
+                icon: Icons.account_balance_wallet_rounded,
+                accentColor: expenseColor,
+                trailingAction: Material(
+                  color: expenseColor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        _navigateTo(const ExpensePage(openAddOnStart: true)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
                       ),
-                      const SizedBox(width: 2),
-                      Text(
-                        "Add",
-                        style: TextStyle(
-                          color: expenseColor,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 13,
+                            color: expenseColor,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            "Add",
+                            style: TextStyle(
+                              color: expenseColor,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            onTap: () => _navigateTo(const Home_Page()),
+                onTap: () => _navigateTo(const Home_Page()),
+              );
+            },
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: BlocBuilder<WorkoutBloc, WorkoutState>(
             builder: (context, workoutState) {
-              String badgeText = "Not Started";
+              final bool isLoaded = workoutState is WorkoutLoaded;
+              String badgeText = "";
               if (workoutState is WorkoutLoaded) {
                 final dailyToday = workoutState.todayWorkout;
                 final streak = workoutState.progressStats.currentStreak > 0
@@ -516,6 +551,7 @@ class _MainDashboardState extends State<MainDashboard>
                 title: "Workout Tracker",
                 description: "Workouts, sessions & streaks.",
                 badge: badgeText,
+                isBadgeLoading: !isLoaded,
                 icon: Icons.fitness_center_rounded,
                 accentColor: workoutColor,
                 onTap: () => _navigateTo(const WorkoutPage()),
@@ -533,6 +569,7 @@ class _MainDashboardState extends State<MainDashboard>
             title: "Personal Diary",
             description: "Encrypted private entries.",
             badge: _hasTodayDiary ? "Saved today" : "Protected",
+            isBadgeLoading: !_diaryLoaded,
             icon: Icons.menu_book_rounded,
             accentColor: diaryColor,
             onTap: () => _navigateTo(const DiaryPage()),
@@ -542,12 +579,14 @@ class _MainDashboardState extends State<MainDashboard>
         Expanded(
           child: BlocBuilder<NoteBloc, NoteState>(
             builder: (context, noteState) {
+              final bool notesLoaded = noteState is NoteLoaded;
               final int totalNotes =
                   noteState is NoteLoaded ? noteState.allNotes.length : 0;
               return _DashboardGridCard(
                 title: "Quick Notes",
                 description: "Ideas, lists & reminders.",
                 badge: "$totalNotes notes",
+                isBadgeLoading: !notesLoaded,
                 icon: Icons.sticky_note_2_rounded,
                 accentColor: notesColor,
                 trailingAction: Material(
@@ -616,6 +655,7 @@ class _MainDashboardState extends State<MainDashboard>
   }) {
     return BlocBuilder<ReminderBloc, ReminderState>(
       builder: (context, state) {
+        final bool remindersLoaded = state is ReminderLoaded;
         final int upcomingCount =
             state is ReminderLoaded ? state.upcomingReminders.length : 0;
         final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -681,24 +721,33 @@ class _MainDashboardState extends State<MainDashboard>
                                   letterSpacing: -0.2,
                                 ),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accentColor.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  "$upcomingCount upcoming",
-                                  style: TextStyle(
-                                    color: accentColor,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
+                              if (!remindersLoaded)
+                                const AppShimmer(
+                                  child: AppShimmerBox(
+                                    width: 74,
+                                    height: 20,
+                                    borderRadius: 8,
+                                  ),
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: accentColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    "$upcomingCount upcoming",
+                                    style: TextStyle(
+                                      color: accentColor,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 4),
@@ -765,12 +814,14 @@ class _SnapshotPill extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
+  final bool isLoading;
 
   const _SnapshotPill({
     required this.icon,
     required this.label,
     required this.value,
     required this.color,
+    this.isLoading = false,
   });
 
   @override
@@ -805,18 +856,30 @@ class _SnapshotPill extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
+          if (isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 2),
+              child: AppShimmer(
+                child: AppShimmerBox(
+                  width: 58,
+                  height: 12,
+                  borderRadius: 6,
+                ),
+              ),
+            )
+          else
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -827,6 +890,7 @@ class _DashboardGridCard extends StatelessWidget {
   final String title;
   final String description;
   final String badge;
+  final bool isBadgeLoading;
   final IconData icon;
   final Color accentColor;
   final Widget? trailingAction;
@@ -836,6 +900,7 @@ class _DashboardGridCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.badge,
+    this.isBadgeLoading = false,
     required this.icon,
     required this.accentColor,
     this.trailingAction,
@@ -913,26 +978,35 @@ class _DashboardGridCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  badge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accentColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
+              if (isBadgeLoading)
+                const AppShimmer(
+                  child: AppShimmerBox(
+                    width: 72,
+                    height: 20,
+                    borderRadius: 8,
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    badge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

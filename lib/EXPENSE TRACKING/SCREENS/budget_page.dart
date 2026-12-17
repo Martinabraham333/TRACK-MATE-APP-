@@ -123,11 +123,7 @@ class _BudgetPageState extends State<BudgetPage> {
               return SizedBox(
                 height: height * 0.25,
                 width: width,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: colors.accent,
-                  ),
-                ),
+                child: const AppShimmerList(showHeaderCard: false, itemCount: 3),
               );
             }
           },
@@ -170,21 +166,13 @@ class _BudgetPageState extends State<BudgetPage> {
                             BudgetList,
                             monthlyExpense,
                           ),
-                          loading: () => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
-                          ),
+                          loading: () => const AppShimmerList(),
                           error: (msg) => EmptyStateCard(
                             icon: Icons.error_outline_rounded,
                             title: "Unable to Load Budgets",
                             subtitle: msg.toString(),
                           ),
-                          initial: () => Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                            ),
-                          ),
+                          initial: () => const AppShimmerList(),
                         );
                       },
                     ),
